@@ -34,6 +34,7 @@ android {
     buildFeatures { compose = true }
 }
 dependencies {
+    implementation(project(":core:domain"))
     implementation(project(":core:data"))
     implementation(project(":core:database"))
     implementation(project(":core:designsystem"))
