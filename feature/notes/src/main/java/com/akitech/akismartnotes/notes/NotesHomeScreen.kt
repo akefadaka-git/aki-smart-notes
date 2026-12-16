@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.akitech.akismartnotes.core.domain.model.Note
 import com.akitech.akismartnotes.core.domain.model.NoteCollection
+import com.akitech.akismartnotes.core.domain.model.NoteLifecycle
 import com.akitech.akismartnotes.editor.EditorScreen
 import com.akitech.akismartnotes.settings.SettingsScreen
 import java.text.DateFormat
@@ -238,15 +239,15 @@ private fun NotesContent(
                             }
                             when (noteView) {
                                 NoteView.ACTIVE -> {
-                                    TextButton(onClick = { onUpdateNote(note.copy(isArchived = true, updatedAt = Instant.now())) }) { Text("Archive") }
-                                    TextButton(onClick = { onUpdateNote(note.copy(isArchived = false, isDeleted = true, updatedAt = Instant.now())) }) { Text("Move to Trash") }
+                                    TextButton(onClick = { onUpdateNote(NoteLifecycle.archive(note)) }) { Text("Archive") }
+                                    TextButton(onClick = { onUpdateNote(NoteLifecycle.moveToTrash(note)) }) { Text("Move to Trash") }
                                 }
                                 NoteView.ARCHIVED -> {
-                                    TextButton(onClick = { onUpdateNote(note.copy(isArchived = false, updatedAt = Instant.now())) }) { Text("Restore") }
+                                    TextButton(onClick = { onUpdateNote(NoteLifecycle.restoreFromArchive(note)) }) { Text("Restore") }
                                     TextButton(onClick = { onUpdateNote(note.copy(isArchived = false, isDeleted = true, updatedAt = Instant.now())) }) { Text("Move to Trash") }
                                 }
                                 NoteView.TRASH -> {
-                                    TextButton(onClick = { onUpdateNote(note.copy(isDeleted = false, isArchived = false, updatedAt = Instant.now())) }) { Text("Restore") }
+                                    TextButton(onClick = { onUpdateNote(NoteLifecycle.restoreFromTrash(note)) }) { Text("Restore") }
                                     TextButton(onClick = { notePendingPermanentDelete = note }) { Text("Delete permanently") }
                                 }
                             }
