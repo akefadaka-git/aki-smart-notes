@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout exact source revision
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: ${{ inputs.target_sha || github.sha }}
           fetch-depth: 0
@@ -45,21 +45,24 @@ jobs:
           echo "sha=${ACTUAL_SHA}" >> "${GITHUB_OUTPUT}"
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle 9.9.3
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6.4.1
         with:
           gradle-version: "9.9.3"
+          cache-provider: basic
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: platform-tools
 
       - name: Install Android 17 SDK components
-        run: sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0"
+        run: sdkmanager "platforms;android-37" "build-tools;37.0.0"
 
       - name: Run unit tests, lint, and debug assembly
         run: gradle --no-daemon clean test lint assembleDebug
@@ -73,8 +76,8 @@ jobs:
           {
             echo "## AKI SMART NOTES Android validation"
             echo
-            echo "- Tested source SHA: `${TESTED_SHA}`"
-            echo "- Result: `${JOB_STATUS}`"
+            echo "- Tested source SHA: ${TESTED_SHA}"
+            echo "- Result: ${JOB_STATUS}"
             echo "- Toolchain: JDK 17 / Gradle 9.9.3 / AGP 9.6.0"
-            echo "- Tasks: `clean test lint assembleDebug`"
+            echo "- Tasks: clean test lint assembleDebug"
           } >> "${GITHUB_STEP_SUMMARY}"
