@@ -38,12 +38,15 @@ fun EditorScreen(
     var body by remember(noteBody) { mutableStateOf(noteBody) }
     var collectionId by remember(selectedCollectionId) { mutableStateOf(selectedCollectionId) }
     var saveState by remember { mutableStateOf("Saved on this device") }
+    var hasEdited by remember { mutableStateOf(false) }
 
-    LaunchedEffect(title, body, collectionId) {
-        saveState = "Unsaved changes"
-        delay(700)
-        onAutosave(title, body, collectionId)
-        saveState = "Autosaved on this device"
+    LaunchedEffect(title, body, collectionId, hasEdited) {
+        if (hasEdited) {
+            saveState = "Unsaved changes"
+            delay(700)
+            onAutosave(title, body, collectionId)
+            saveState = "Autosaved on this device"
+        }
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 18.dp)) {
@@ -59,7 +62,7 @@ fun EditorScreen(
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = title,
-            onValueChange = { title = it },
+            onValueChange = { title = it; hasEdited = true },
             modifier = Modifier.fillMaxWidth(),
             textStyle = MaterialTheme.typography.headlineSmall,
             placeholder = { Text("Note title") },
@@ -68,7 +71,7 @@ fun EditorScreen(
         Spacer(Modifier.height(14.dp))
         OutlinedTextField(
             value = body,
-            onValueChange = { body = it },
+            onValueChange = { body = it; hasEdited = true },
             modifier = Modifier.fillMaxWidth().weight(1f),
             placeholder = { Text("Start writing…") },
             minLines = 10,
@@ -76,11 +79,11 @@ fun EditorScreen(
         Spacer(Modifier.height(12.dp))
         Text("Collection", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TextButton(onClick = { collectionId = null }) {
+            TextButton(onClick = { collectionId = null; hasEdited = true }) {
                 Text(if (collectionId == null) "✓ None" else "None")
             }
             collections.forEach { collection ->
-                TextButton(onClick = { collectionId = collection.id }) {
+                TextButton(onClick = { collectionId = collection.id; hasEdited = true }) {
                     Text(if (collectionId == collection.id) "✓ " + collection.name else collection.name)
                 }
             }
