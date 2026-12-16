@@ -31,15 +31,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.akitech.akismartnotes.core.domain.model.Note
 import com.akitech.akismartnotes.editor.EditorScreen
 import com.akitech.akismartnotes.settings.SettingsScreen
 import java.text.DateFormat
+import java.time.Instant
 import java.util.Date
-
-data class Note(val id: String, val title: String, val body: String, val updatedAt: Long)
+import java.util.UUID
 
 private enum class MainTab(val label: String, val glyph: String) {
     Home("Home", "⌂"), Notes("Notes", "▤"), Collections("Collections", "▦"), Settings("Settings", "⚙")
+}
+
+private fun newNote(): Note {
+    val now = Instant.now()
+    return Note(id = UUID.randomUUID().toString(), title = "", content = "", createdAt = now, updatedAt = now)
 }
 
 @Composable
@@ -48,7 +54,7 @@ fun NotesHomeScreen(notes: List<Note>, onSaveNote: (Note) -> Unit, onDeleteNote:
     var editingNote by remember { mutableStateOf<Note?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     val filteredNotes = remember(notes, searchQuery) {
-        notes.filter { it.title.contains(searchQuery, true) || it.body.contains(searchQuery, true) }
+        notes.filter { it.title.contains(searchQuery, true) || it.content.contains(searchQuery, true) }
             .sortedByDescending { it.updatedAt }
     }
     Scaffold(
@@ -62,21 +68,19 @@ fun NotesHomeScreen(notes: List<Note>, onSaveNote: (Note) -> Unit, onDeleteNote:
         },
         floatingActionButton = {
             if (editingNote == null && selectedTab != MainTab.Settings) FloatingActionButton(onClick = {
-                editingNote = Note(java.util.UUID.randomUUID().toString(), "", "", System.currentTimeMillis())
+                editingNote = newNote()
             }) { Text("+", style = MaterialTheme.typography.headlineMedium) }
         },
     ) { padding ->
         val current = editingNote
         if (current != null) {
-            EditorScreen(current.title, current.body, onSave = { title, body ->
-                onSaveNote(current.copy(title = title.trim(), body = body, updatedAt = System.currentTimeMillis()))
+            EditorScreen(current.title, current.content, onSave = { title, body ->
+                onSaveNote(current.copy(title = title.trim(), content = body, updatedAt = Instant.now()))
                 editingNote = null
             }, onCancel = { editingNote = null })
         } else when (selectedTab) {
             MainTab.Home -> HomeContent(filteredNotes, notes.size, searchQuery, { searchQuery = it },
-                { editingNote = it }, {
-                    editingNote = Note(java.util.UUID.randomUUID().toString(), "", "", System.currentTimeMillis())
-                }, padding)
+                { editingNote = it }, { editingNote = newNote() }, padding)
             MainTab.Notes -> NotesContent(filteredNotes, searchQuery, { searchQuery = it },
                 { editingNote = it }, onDeleteNote, padding)
             MainTab.Collections -> CollectionsContent(padding)
@@ -138,10 +142,10 @@ private fun NoteCard(note: Note, onClick: () -> Unit, onDelete: (() -> Unit)? = 
         Column(Modifier.padding(16.dp)) {
             Text(note.title.ifBlank { "Untitled note" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(5.dp))
-            Text(note.body.ifBlank { "No additional text" }, maxLines = 2, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(note.content.ifBlank { "No additional text" }, maxLines = 2, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(note.updatedAt)),
+                Text(DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(note.updatedAt.toEpochMilli())),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (onDelete != null) TextButton(onClick = onDelete) { Text("Delete") }
             }
