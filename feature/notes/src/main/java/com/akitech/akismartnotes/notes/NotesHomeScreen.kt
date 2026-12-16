@@ -45,6 +45,10 @@ private enum class MainTab(val label: String, val glyph: String) {
     Home("Home", "⌂"), Notes("Notes", "▤"), Collections("Collections", "▦"), Settings("Settings", "⚙")
 }
 
+private enum class NoteView(val label: String) {
+    ACTIVE("Active"), ARCHIVED("Archived"), TRASH("Trash")
+}
+
 private fun newNote(): Note {
     val now = Instant.now()
     return Note(id = UUID.randomUUID().toString(), title = "", content = "", createdAt = now, updatedAt = now)
@@ -62,8 +66,10 @@ fun NotesHomeScreen(
     var selectedTab by remember { mutableStateOf(MainTab.Home) }
     var editingNote by remember { mutableStateOf<Note?>(null) }
     var searchQuery by remember { mutableStateOf("") }
-    val filteredNotes = remember(notes, searchQuery) {
-        notes.filter { it.title.contains(searchQuery, true) || it.content.contains(searchQuery, true) }
+    var noteView by remember { mutableStateOf(NoteView.ACTIVE) }
+    val activeNotes = remember(notes) { notes.filter { !it.isArchived && !it.isDeleted } }
+    val filteredNotes = remember(activeNotes, searchQuery) {
+        activeNotes.filter { it.title.contains(searchQuery, true) || it.content.contains(searchQuery, true) }
             .sortedByDescending { it.updatedAt }
     }
     Scaffold(
@@ -111,12 +117,12 @@ fun NotesHomeScreen(
             )
         } else when (selectedTab) {
             MainTab.Home -> HomeContent(
-                filteredNotes, notes.size, collections, searchQuery, { searchQuery = it },
+                filteredNotes, activeNotes.size, collections, searchQuery, { searchQuery = it },
                 { editingNote = it }, { editingNote = newNote() }, padding,
             )
             MainTab.Notes -> NotesContent(
-                filteredNotes, collections, searchQuery, { searchQuery = it },
-                { editingNote = it }, onDeleteNote, padding,
+                notes, collections, searchQuery, { searchQuery = it }, noteView, { noteView = it },
+                { editingNote = it }, onSaveNote, onDeleteNote, padding,
             )
             MainTab.Collections -> CollectionsContent(collections, notes, onCreateCollection, onDeleteCollection, padding)
             MainTab.Settings -> SettingsScreen(padding)
@@ -170,22 +176,99 @@ private fun NotesContent(
     collections: List<NoteCollection>,
     searchQuery: String,
     onSearchChange: (String) -> Unit,
+    noteView: NoteView,
+    onNoteViewChange: (NoteView) -> Unit,
     onOpenNote: (Note) -> Unit,
-    onDeleteNote: (Note) -> Unit,
+    onUpdateNote: (Note) -> Unit,
+    onPermanentlyDelete: (Note) -> Unit,
     padding: PaddingValues,
 ) {
+    var notePendingPermanentDelete by remember { mutableStateOf<Note?>(null) }
+    val visibleNotes = remember(notes, searchQuery, noteView) {
+        notes.filter { note ->
+            when (noteView) {
+                NoteView.ACTIVE -> !note.isArchived && !note.isDeleted
+                NoteView.ARCHIVED -> note.isArchived && !note.isDeleted
+                NoteView.TRASH -> note.isDeleted
+            }
+        }.filter { it.title.contains(searchQuery, true) || it.content.contains(searchQuery, true) }
+            .sortedByDescending { it.updatedAt }
+    }
     Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 22.dp)) {
         Spacer(Modifier.height(24.dp))
-        Text("All notes", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(16.dp))
-        OutlinedTextField(searchQuery, onSearchChange, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search notes") })
-        Spacer(Modifier.height(14.dp))
-        if (notes.isEmpty()) Text("No notes found. Tap + to create one.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
-            items(notes, key = { it.id }) { note ->
-                NoteCard(note, collections.firstOrNull { it.id == note.categoryId }?.name, { onOpenNote(note) }, { onDeleteNote(note) })
+        Text("Notes", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NoteView.entries.forEach { view ->
+                TextButton(onClick = { onNoteViewChange(view) }) {
+                    Text(if (noteView == view) "✓ ${view.label}" else view.label)
+                }
             }
         }
+        OutlinedTextField(searchQuery, onSearchChange, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search notes") })
+        Spacer(Modifier.height(14.dp))
+        if (visibleNotes.isEmpty()) {
+            Text(
+                when (noteView) {
+                    NoteView.ACTIVE -> "No active notes. Create a note or check Archive and Trash."
+                    NoteView.ARCHIVED -> "No archived notes."
+                    NoteView.TRASH -> "Trash is empty."
+                },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+            items(visibleNotes, key = { it.id }) { note ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(note.title.ifBlank { "Untitled note" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        collections.firstOrNull { it.id == note.categoryId }?.let {
+                            Text(it.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Spacer(Modifier.height(5.dp))
+                        Text(note.content.ifBlank { "No additional text" }, maxLines = 2, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(8.dp))
+                        Text(DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(note.updatedAt.toEpochMilli())),
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (noteView != NoteView.TRASH) {
+                                TextButton(onClick = { onOpenNote(note) }) { Text("Open") }
+                            }
+                            when (noteView) {
+                                NoteView.ACTIVE -> {
+                                    TextButton(onClick = { onUpdateNote(note.copy(isArchived = true, updatedAt = Instant.now())) }) { Text("Archive") }
+                                    TextButton(onClick = { onUpdateNote(note.copy(isArchived = false, isDeleted = true, updatedAt = Instant.now())) }) { Text("Move to Trash") }
+                                }
+                                NoteView.ARCHIVED -> {
+                                    TextButton(onClick = { onUpdateNote(note.copy(isArchived = false, updatedAt = Instant.now())) }) { Text("Restore") }
+                                    TextButton(onClick = { onUpdateNote(note.copy(isArchived = false, isDeleted = true, updatedAt = Instant.now())) }) { Text("Move to Trash") }
+                                }
+                                NoteView.TRASH -> {
+                                    TextButton(onClick = { onUpdateNote(note.copy(isDeleted = false, isArchived = false, updatedAt = Instant.now())) }) { Text("Restore") }
+                                    TextButton(onClick = { notePendingPermanentDelete = note }) { Text("Delete permanently") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    notePendingPermanentDelete?.let { note ->
+        AlertDialog(
+            onDismissRequest = { notePendingPermanentDelete = null },
+            title = { Text("Delete permanently?") },
+            text = { Text("This permanently removes this note from this device. This action cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onPermanentlyDelete(note)
+                    notePendingPermanentDelete = null
+                }) { Text("Delete permanently") }
+            },
+            dismissButton = { TextButton(onClick = { notePendingPermanentDelete = null }) { Text("Cancel") } },
+        )
     }
 }
 
