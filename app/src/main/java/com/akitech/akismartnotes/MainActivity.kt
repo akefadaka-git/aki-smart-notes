@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
             applicationContext,
             NotesDatabase::class.java,
             "aki-smart-notes.db",
-        ).addMigrations(NotesDatabase.MIGRATION_1_2).build()
+        ).addMigrations(NotesDatabase.MIGRATION_1_2, NotesDatabase.MIGRATION_2_3).build()
         val noteDao = database.noteDao()
         val collectionDao = database.collectionDao()
         var notes by mutableStateOf(emptyList<Note>())
@@ -110,6 +110,8 @@ private fun NoteEntity.toDomain() = Note(
     categoryId = categoryId,
     createdAt = Instant.ofEpochMilli(createdAt),
     updatedAt = Instant.ofEpochMilli(updatedAt),
+    isArchived = isArchived,
+    isDeleted = isDeleted,
 )
 
 private fun Note.toEntity() = NoteEntity(
@@ -119,6 +121,8 @@ private fun Note.toEntity() = NoteEntity(
     createdAt = createdAt.toEpochMilli(),
     updatedAt = updatedAt.toEpochMilli(),
     categoryId = categoryId,
+    isArchived = isArchived,
+    isDeleted = isDeleted,
 )
 
 private fun CollectionEntity.toDomain() = NoteCollection(
