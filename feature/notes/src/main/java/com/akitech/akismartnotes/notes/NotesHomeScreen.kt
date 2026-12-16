@@ -90,6 +90,14 @@ fun NotesHomeScreen(
                 noteBody = current.content,
                 collections = collections,
                 selectedCollectionId = current.categoryId,
+                onAutosave = { title, body, collectionId ->
+                    onSaveNote(current.copy(
+                        title = title.trim(),
+                        content = body,
+                        categoryId = collectionId,
+                        updatedAt = Instant.now(),
+                    ))
+                },
                 onSave = { title, body, collectionId ->
                     onSaveNote(current.copy(
                         title = title.trim(),
