@@ -10,10 +10,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.room.Room
+import com.akitech.akismartnotes.core.domain.model.Note
 import com.akitech.akismartnotes.database.NoteEntity
 import com.akitech.akismartnotes.database.NotesDatabase
 import com.akitech.akismartnotes.designsystem.AkiSmartNotesTheme
-import com.akitech.akismartnotes.notes.Note
 import com.akitech.akismartnotes.notes.NotesHomeScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,23 +21,23 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
 
 class MainActivity : ComponentActivity() {
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private lateinit var notesDatabase: NotesDatabase
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        notesDatabase = Room.databaseBuilder(
+        val database = Room.databaseBuilder(
             applicationContext,
             NotesDatabase::class.java,
             "aki-smart-notes.db",
         ).build()
-        val noteDao = notesDatabase.noteDao()
+        val noteDao = database.noteDao()
         var notes by mutableStateOf(emptyList<Note>())
 
         activityScope.launch {
-            notes = withContext(Dispatchers.IO) { noteDao.getAll().map(NoteEntity::toNote) }
+            notes = withContext(Dispatchers.IO) { noteDao.getAll().map(NoteEntity::toDomain) }
         }
 
         setContent {
@@ -48,13 +48,13 @@ class MainActivity : ComponentActivity() {
                         onSaveNote = { note ->
                             activityScope.launch {
                                 withContext(Dispatchers.IO) { noteDao.upsert(note.toEntity()) }
-                                notes = withContext(Dispatchers.IO) { noteDao.getAll().map(NoteEntity::toNote) }
+                                notes = withContext(Dispatchers.IO) { noteDao.getAll().map(NoteEntity::toDomain) }
                             }
                         },
                         onDeleteNote = { note ->
                             activityScope.launch {
                                 withContext(Dispatchers.IO) { noteDao.delete(note.toEntity()) }
-                                notes = withContext(Dispatchers.IO) { noteDao.getAll().map(NoteEntity::toNote) }
+                                notes = withContext(Dispatchers.IO) { noteDao.getAll().map(NoteEntity::toDomain) }
                             }
                         },
                     )
@@ -69,6 +69,18 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun NoteEntity.toNote() = Note(id = id, title = title, body = body, updatedAt = updatedAt)
+private fun NoteEntity.toDomain() = Note(
+    id = id,
+    title = title,
+    content = body,
+    createdAt = Instant.ofEpochMilli(createdAt),
+    updatedAt = Instant.ofEpochMilli(updatedAt),
+)
 
-private fun Note.toEntity() = NoteEntity(id = id, title = title, body = body, updatedAt = updatedAt)
+private fun Note.toEntity() = NoteEntity(
+    id = id,
+    title = title,
+    body = content,
+    createdAt = createdAt.toEpochMilli(),
+    updatedAt = updatedAt.toEpochMilli(),
+)
