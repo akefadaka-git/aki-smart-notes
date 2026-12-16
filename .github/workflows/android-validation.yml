@@ -2,7 +2,7 @@ name: Android validation
 
 on:
   push:
-    branches: [main]
+    branches: [main, "a2/**"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-validation-${{ github.event.pull_request.number || github.ref }}
+  group: android-validation-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:

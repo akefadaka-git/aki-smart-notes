@@ -47,7 +47,7 @@ All A1 documents are v1.0 frozen. Material changes require documented revision.
 
 ## Delivery lifecycle
 1. **A1 — Specification/freeze:** complete.
-2. **A2 — Repository and Android foundation:** in progress; CI evidence and Gradle Wrapper hardening pending.
+2. **A2 — Repository and Android foundation:** in progress; final pinned-toolchain CI evidence, Wrapper validation, and repository-protection review pending.
 3. **A3 — Feature implementation:** not started.
 4. **A4 — Exact-SHA acceptance:** not started.
 5. **A5 — Release:** not ready.
@@ -67,6 +67,8 @@ feature/
   notes/
   editor/
   settings/
+gradle/
+  wrapper/
 docs/
   a1/
   a2/
