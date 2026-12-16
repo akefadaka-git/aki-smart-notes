@@ -7,11 +7,11 @@
 
 | Component | Version | Basis |
 |---|---:|---|
-| Android Gradle Plugin | 9.6.0 | Current stable AGP; supports API 37 |
-| Gradle | 9.9.3 | AGP 9.6.0 minimum/default Gradle |
-| JDK | 17 | AGP 9.6.0 required/default JDK |
-| Kotlin | 2.5.0 | AGP 9.6 built-in Kotlin default |
-| Compose compiler plugin | 2.5.0 | Must match Kotlin compiler |
+| Android Gradle Plugin | 9.5.3 | Published stable patch release; supports API 37 |
+| Gradle | 9.6.0 | AGP 9.5 minimum Gradle |
+| JDK | 17 | AGP 9.5 required/default JDK |
+| Kotlin | 2.4.10 | Version used in the current official AGP 9.5 configuration example |
+| Compose compiler plugin | 2.4.10 | Must match Kotlin compiler |
 | Compose BOM | 2026.12.00 | Current Android Developers setup guidance |
 | compileSdk | 37 | Supported by AGP 9.6.0 |
 | targetSdk | 37 | Initial target baseline; recheck release policy |
@@ -31,10 +31,10 @@ KSP 2.x is independently versioned from Kotlin. It is declared centrally but sho
 GitHub Actions provisions Ubuntu, Temurin JDK 17, Gradle 9.9.3, Android platform 37, build-tools 37.0.0, and platform-tools. It runs `clean test lint assembleDebug`.
 
 ## Wrapper status
-The repository does not yet contain `gradlew`, `gradlew.bat`, or `gradle-wrapper.jar`. CI currently uses the pinned Gradle installation directly. A trusted Gradle Wrapper bootstrap and checksum verification remain required before developer-ready status.
+The Android 17 SDK platform package is named `platforms;android-37.0` in the SDK repository (not `platforms;android-37`).\n\nThe repository does not yet contain `gradlew`, `gradlew.bat`, or `gradle-wrapper.jar`. CI currently uses the pinned Gradle installation directly. A trusted Gradle Wrapper bootstrap and checksum verification remain required before developer-ready status.
 
 ## Compatibility references
-- AGP 9.6.0: https://developer.android.com/build/releases/agp-9-6-0-release-notes
+- AGP 9.5.0 compatibility/release notes: https://developer.android.com/build/releases/agp-9-5-0-release-notes
 - AGP compatibility: https://developer.android.com/build/releases/about-agp
 - Compose compiler: https://developer.android.com/develop/ui/compose/setup-compose-dependencies-and-compiler
 - Kotlin 2.5.0: https://kotlinlang.org/docs/whatsnew25.html
