@@ -2,13 +2,13 @@ name: Android validation
 
 on:
   push:
-    branches: [main, "a2/**"]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
     inputs:
       target_sha:
-        description: "Exact commit SHA to validate (defaults to the triggering SHA)"
+        description: "Exact commit SHA to validate (defaults to the PR head or triggering SHA)"
         required: false
         type: string
 
@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-validation-${{ github.workflow }}-${{ github.ref }}
+  group: android-validation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -28,14 +28,14 @@ jobs:
       - name: Checkout exact source revision
         uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.target_sha || github.sha }}
+          ref: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
 
       - name: Verify checked-out SHA
         id: source
         shell: bash
         env:
-          EXPECTED_SHA: ${{ inputs.target_sha || github.sha }}
+          EXPECTED_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
           ACTUAL_SHA="$(git rev-parse HEAD)"
@@ -50,11 +50,11 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle 9.6.0
+      - name: Set up Gradle Wrapper and cache
         uses: gradle/actions/setup-gradle@v6.4.1
         with:
-          gradle-version: "9.6.0"
           cache-provider: basic
+          validate-wrappers: true
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4.0.4
@@ -65,7 +65,7 @@ jobs:
         run: sdkmanager "platforms;android-37.2" "build-tools;36.0.0"
 
       - name: Run unit tests, lint, and debug assembly
-        run: gradle --no-daemon clean test lint assembleDebug
+        run: ./gradlew --no-daemon clean test lint assembleDebug
 
       - name: Upload debug APK and validation reports
         if: success()
@@ -90,6 +90,6 @@ jobs:
             echo
             echo "- Tested source SHA: ${TESTED_SHA}"
             echo "- Result: ${JOB_STATUS}"
-            echo "- Toolchain: JDK 17 / Gradle 9.6.0 / AGP 9.4.0 / Kotlin 2.5.0"
+            echo "- Toolchain: JDK 17 / Gradle Wrapper 9.6.0 / AGP 9.4.0 / Kotlin 2.5.0"
             echo "- Tasks: clean test lint assembleDebug"
           } >> "${GITHUB_STEP_SUMMARY}"

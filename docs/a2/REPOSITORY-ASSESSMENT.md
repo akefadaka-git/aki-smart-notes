@@ -38,5 +38,5 @@ The dedicated branch-protection endpoint returned 403 to the connector, so detai
 
 - Detailed repository Actions permission settings were not exposed by the available connector endpoint.
 - Branch protection detail endpoint returned 403; ruleset listing was empty.
-- Gradle Wrapper scripts/JAR are not yet committed. CI currently provisions a pinned Gradle distribution directly; wrapper bootstrap/checksum verification remains an A2 hardening task.
+- The Gradle Wrapper scripts, JAR, and checksum-pinned properties are now committed; wrapper integrity and the final toolchain still require CI evidence.
 - The earlier successful CI run validates the previous version set only. The updated compatibility-aligned version set must pass before A2 can close.
