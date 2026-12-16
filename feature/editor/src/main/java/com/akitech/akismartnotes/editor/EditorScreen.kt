@@ -14,6 +14,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.akitech.akismartnotes.core.domain.model.NoteCollection
+import kotlinx.coroutines.delay
 
 @Composable
 fun EditorScreen(
@@ -28,20 +30,29 @@ fun EditorScreen(
     noteBody: String,
     collections: List<NoteCollection>,
     selectedCollectionId: String?,
+    onAutosave: (String, String, String?) -> Unit,
     onSave: (String, String, String?) -> Unit,
     onCancel: () -> Unit,
 ) {
     var title by remember(noteTitle) { mutableStateOf(noteTitle) }
     var body by remember(noteBody) { mutableStateOf(noteBody) }
     var collectionId by remember(selectedCollectionId) { mutableStateOf(selectedCollectionId) }
+    var saveState by remember { mutableStateOf("Saved on this device") }
+
+    LaunchedEffect(title, body, collectionId) {
+        saveState = "Unsaved changes"
+        delay(700)
+        onAutosave(title, body, collectionId)
+        saveState = "Autosaved on this device"
+    }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 18.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = onCancel) { Text("Cancel") }
+            TextButton(onClick = onCancel) { Text("Close") }
             Button(
                 onClick = { onSave(title, body, collectionId) },
                 enabled = title.isNotBlank() || body.isNotBlank(),
-            ) { Text("Save note") }
+            ) { Text("Done") }
         }
         Spacer(Modifier.height(18.dp))
         Text("NOTE EDITOR", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -74,10 +85,6 @@ fun EditorScreen(
                 }
             }
         }
-        Text(
-            "Saved only on this device. Changes are stored when you tap Save note.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Text(saveState, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
