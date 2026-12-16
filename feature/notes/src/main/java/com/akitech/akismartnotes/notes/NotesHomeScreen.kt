@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -32,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.akitech.akismartnotes.core.domain.model.Note
+import com.akitech.akismartnotes.core.domain.model.NoteCollection
 import com.akitech.akismartnotes.editor.EditorScreen
 import com.akitech.akismartnotes.settings.SettingsScreen
 import java.text.DateFormat
@@ -49,7 +51,14 @@ private fun newNote(): Note {
 }
 
 @Composable
-fun NotesHomeScreen(notes: List<Note>, onSaveNote: (Note) -> Unit, onDeleteNote: (Note) -> Unit) {
+fun NotesHomeScreen(
+    notes: List<Note>,
+    collections: List<NoteCollection>,
+    onSaveNote: (Note) -> Unit,
+    onDeleteNote: (Note) -> Unit,
+    onCreateCollection: (String) -> Unit,
+    onDeleteCollection: (NoteCollection) -> Unit,
+) {
     var selectedTab by remember { mutableStateOf(MainTab.Home) }
     var editingNote by remember { mutableStateOf<Note?>(null) }
     var searchQuery by remember { mutableStateOf("") }
@@ -67,31 +76,57 @@ fun NotesHomeScreen(notes: List<Note>, onSaveNote: (Note) -> Unit, onDeleteNote:
             }
         },
         floatingActionButton = {
-            if (editingNote == null && selectedTab != MainTab.Settings) FloatingActionButton(onClick = {
-                editingNote = newNote()
-            }) { Text("+", style = MaterialTheme.typography.headlineMedium) }
+            if (editingNote == null && selectedTab != MainTab.Settings && selectedTab != MainTab.Collections) {
+                FloatingActionButton(onClick = { editingNote = newNote() }) {
+                    Text("+", style = MaterialTheme.typography.headlineMedium)
+                }
+            }
         },
     ) { padding ->
         val current = editingNote
         if (current != null) {
-            EditorScreen(current.title, current.content, onSave = { title, body ->
-                onSaveNote(current.copy(title = title.trim(), content = body, updatedAt = Instant.now()))
-                editingNote = null
-            }, onCancel = { editingNote = null })
+            EditorScreen(
+                noteTitle = current.title,
+                noteBody = current.content,
+                collections = collections,
+                selectedCollectionId = current.categoryId,
+                onSave = { title, body, collectionId ->
+                    onSaveNote(current.copy(
+                        title = title.trim(),
+                        content = body,
+                        categoryId = collectionId,
+                        updatedAt = Instant.now(),
+                    ))
+                    editingNote = null
+                },
+                onCancel = { editingNote = null },
+            )
         } else when (selectedTab) {
-            MainTab.Home -> HomeContent(filteredNotes, notes.size, searchQuery, { searchQuery = it },
-                { editingNote = it }, { editingNote = newNote() }, padding)
-            MainTab.Notes -> NotesContent(filteredNotes, searchQuery, { searchQuery = it },
-                { editingNote = it }, onDeleteNote, padding)
-            MainTab.Collections -> CollectionsContent(padding)
+            MainTab.Home -> HomeContent(
+                filteredNotes, notes.size, collections, searchQuery, { searchQuery = it },
+                { editingNote = it }, { editingNote = newNote() }, padding,
+            )
+            MainTab.Notes -> NotesContent(
+                filteredNotes, collections, searchQuery, { searchQuery = it },
+                { editingNote = it }, onDeleteNote, padding,
+            )
+            MainTab.Collections -> CollectionsContent(collections, notes, onCreateCollection, onDeleteCollection, padding)
             MainTab.Settings -> SettingsScreen(padding)
         }
     }
 }
 
 @Composable
-private fun HomeContent(notes: List<Note>, totalNotes: Int, searchQuery: String, onSearchChange: (String) -> Unit,
-    onOpenNote: (Note) -> Unit, onCreateNote: () -> Unit, padding: PaddingValues) {
+private fun HomeContent(
+    notes: List<Note>,
+    totalNotes: Int,
+    collections: List<NoteCollection>,
+    searchQuery: String,
+    onSearchChange: (String) -> Unit,
+    onOpenNote: (Note) -> Unit,
+    onCreateNote: () -> Unit,
+    padding: PaddingValues,
+) {
     Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 22.dp)) {
         Spacer(Modifier.height(24.dp))
         Text("AKI SMART NOTES", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -114,14 +149,23 @@ private fun HomeContent(notes: List<Note>, totalNotes: Int, searchQuery: String,
                 Button(onClick = onCreateNote) { Text("Create your first note") }
             }
         } else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
-            items(notes.take(8), key = { it.id }) { note -> NoteCard(note, { onOpenNote(note) }) }
+            items(notes.take(8), key = { it.id }) { note ->
+                NoteCard(note, collections.firstOrNull { it.id == note.categoryId }?.name, { onOpenNote(note) })
+            }
         }
     }
 }
 
 @Composable
-private fun NotesContent(notes: List<Note>, searchQuery: String, onSearchChange: (String) -> Unit,
-    onOpenNote: (Note) -> Unit, onDeleteNote: (Note) -> Unit, padding: PaddingValues) {
+private fun NotesContent(
+    notes: List<Note>,
+    collections: List<NoteCollection>,
+    searchQuery: String,
+    onSearchChange: (String) -> Unit,
+    onOpenNote: (Note) -> Unit,
+    onDeleteNote: (Note) -> Unit,
+    padding: PaddingValues,
+) {
     Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 22.dp)) {
         Spacer(Modifier.height(24.dp))
         Text("All notes", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
@@ -130,17 +174,23 @@ private fun NotesContent(notes: List<Note>, searchQuery: String, onSearchChange:
         Spacer(Modifier.height(14.dp))
         if (notes.isEmpty()) Text("No notes found. Tap + to create one.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
-            items(notes, key = { it.id }) { note -> NoteCard(note, { onOpenNote(note) }, { onDeleteNote(note) }) }
+            items(notes, key = { it.id }) { note ->
+                NoteCard(note, collections.firstOrNull { it.id == note.categoryId }?.name, { onOpenNote(note) }, { onDeleteNote(note) })
+            }
         }
     }
 }
 
 @Composable
-private fun NoteCard(note: Note, onClick: () -> Unit, onDelete: (() -> Unit)? = null) {
+private fun NoteCard(note: Note, collectionName: String?, onClick: () -> Unit, onDelete: (() -> Unit)? = null) {
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(16.dp)) {
             Text(note.title.ifBlank { "Untitled note" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            if (collectionName != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(collectionName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            }
             Spacer(Modifier.height(5.dp))
             Text(note.content.ifBlank { "No additional text" }, maxLines = 2, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
@@ -154,18 +204,68 @@ private fun NoteCard(note: Note, onClick: () -> Unit, onDelete: (() -> Unit)? = 
 }
 
 @Composable
-private fun CollectionsContent(padding: PaddingValues) {
+private fun CollectionsContent(
+    collections: List<NoteCollection>,
+    notes: List<Note>,
+    onCreateCollection: (String) -> Unit,
+    onDeleteCollection: (NoteCollection) -> Unit,
+    padding: PaddingValues,
+) {
+    var showCreateDialog by remember { mutableStateOf(false) }
+    var collectionName by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(padding).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Collections", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-        Text("Keep different parts of life in their own space.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        listOf("Personal", "Journal & reflections", "Work & meetings", "Study & learning", "Ideas & inspiration").forEachIndexed { index, name ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Collections", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+            Button(onClick = { collectionName = ""; showCreateDialog = true }) { Text("New") }
+        }
+        Text("Create your own spaces and assign notes while editing.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (collections.isEmpty()) {
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(listOf("✦", "◷", "▣", "⌘", "✧")[index], style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                    Text(name, Modifier.padding(start = 14.dp), style = MaterialTheme.typography.titleMedium)
+                Text("No custom collections yet. Create one to organize your notes.", Modifier.padding(18.dp))
+            }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(collections, key = { it.id }) { collection ->
+                    val count = notes.count { it.categoryId == collection.id }
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(collection.name, style = MaterialTheme.typography.titleMedium)
+                                Text("$count notes", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = { onDeleteCollection(collection) }) { Text("Delete") }
+                        }
+                    }
                 }
             }
         }
-        Text("Custom folders and tags will follow in the organization milestone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (showCreateDialog) {
+        AlertDialog(
+            onDismissRequest = { showCreateDialog = false },
+            title = { Text("New collection") },
+            text = {
+                OutlinedTextField(
+                    value = collectionName,
+                    onValueChange = { collectionName = it },
+                    singleLine = true,
+                    label = { Text("Collection name") },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onCreateCollection(collectionName.trim())
+                        showCreateDialog = false
+                    },
+                    enabled = collectionName.isNotBlank(),
+                ) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { showCreateDialog = false }) { Text("Cancel") } },
+        )
     }
 }

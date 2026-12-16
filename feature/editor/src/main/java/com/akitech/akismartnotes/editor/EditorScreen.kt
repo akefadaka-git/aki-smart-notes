@@ -20,15 +20,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.akitech.akismartnotes.core.domain.model.NoteCollection
 
 @Composable
-fun EditorScreen(noteTitle: String, noteBody: String, onSave: (String, String) -> Unit, onCancel: () -> Unit) {
+fun EditorScreen(
+    noteTitle: String,
+    noteBody: String,
+    collections: List<NoteCollection>,
+    selectedCollectionId: String?,
+    onSave: (String, String, String?) -> Unit,
+    onCancel: () -> Unit,
+) {
     var title by remember(noteTitle) { mutableStateOf(noteTitle) }
     var body by remember(noteBody) { mutableStateOf(noteBody) }
+    var collectionId by remember(selectedCollectionId) { mutableStateOf(selectedCollectionId) }
+
     Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 18.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = onCancel) { Text("Cancel") }
-            Button(onClick = { onSave(title, body) }, enabled = title.isNotBlank() || body.isNotBlank()) { Text("Save note") }
+            Button(
+                onClick = { onSave(title, body, collectionId) },
+                enabled = title.isNotBlank() || body.isNotBlank(),
+            ) { Text("Save note") }
         }
         Spacer(Modifier.height(18.dp))
         Text("NOTE EDITOR", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -49,7 +62,22 @@ fun EditorScreen(noteTitle: String, noteBody: String, onSave: (String, String) -
             placeholder = { Text("Start writing…") },
             minLines = 10,
         )
-        Spacer(Modifier.height(8.dp))
-        Text("Saved only on this device in this starter build.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
+        Text("Collection", style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TextButton(onClick = { collectionId = null }) {
+                Text(if (collectionId == null) "✓ None" else "None")
+            }
+            collections.forEach { collection ->
+                TextButton(onClick = { collectionId = collection.id }) {
+                    Text(if (collectionId == collection.id) "✓ " + collection.name else collection.name)
+                }
+            }
+        }
+        Text(
+            "Saved only on this device. Changes are stored when you tap Save note.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

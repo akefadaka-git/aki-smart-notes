@@ -16,4 +16,7 @@ interface NoteDao {
 
     @Delete
     suspend fun delete(note: NoteEntity)
+
+    @Query("UPDATE notes SET categoryId = NULL WHERE categoryId = :categoryId")
+    suspend fun clearCategory(categoryId: String)
 }

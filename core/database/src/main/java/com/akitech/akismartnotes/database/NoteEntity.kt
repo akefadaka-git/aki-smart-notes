@@ -10,4 +10,5 @@ data class NoteEntity(
     val body: String,
     val createdAt: Long,
     val updatedAt: Long,
+    val categoryId: String? = null,
 )

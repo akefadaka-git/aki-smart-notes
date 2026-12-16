@@ -11,6 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.room.Room
 import com.akitech.akismartnotes.core.domain.model.Note
+import com.akitech.akismartnotes.core.domain.model.NoteCollection
+import com.akitech.akismartnotes.database.CollectionEntity
 import com.akitech.akismartnotes.database.NoteEntity
 import com.akitech.akismartnotes.database.NotesDatabase
 import com.akitech.akismartnotes.designsystem.AkiSmartNotesTheme
@@ -22,6 +24,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -32,12 +35,17 @@ class MainActivity : ComponentActivity() {
             applicationContext,
             NotesDatabase::class.java,
             "aki-smart-notes.db",
-        ).build()
+        ).addMigrations(NotesDatabase.MIGRATION_1_2).build()
         val noteDao = database.noteDao()
+        val collectionDao = database.collectionDao()
         var notes by mutableStateOf(emptyList<Note>())
+        var collections by mutableStateOf(emptyList<NoteCollection>())
 
         activityScope.launch {
-            notes = withContext(Dispatchers.IO) { noteDao.getAll().map(NoteEntity::toDomain) }
+            withContext(Dispatchers.IO) {
+                notes = noteDao.getAll().map(NoteEntity::toDomain)
+                collections = collectionDao.getAll().map(CollectionEntity::toDomain)
+            }
         }
 
         setContent {
@@ -45,6 +53,7 @@ class MainActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     NotesHomeScreen(
                         notes = notes,
+                        collections = collections,
                         onSaveNote = { note ->
                             activityScope.launch {
                                 withContext(Dispatchers.IO) { noteDao.upsert(note.toEntity()) }
@@ -55,6 +64,31 @@ class MainActivity : ComponentActivity() {
                             activityScope.launch {
                                 withContext(Dispatchers.IO) { noteDao.delete(note.toEntity()) }
                                 notes = withContext(Dispatchers.IO) { noteDao.getAll().map(NoteEntity::toDomain) }
+                            }
+                        },
+                        onCreateCollection = { name ->
+                            activityScope.launch {
+                                val collection = NoteCollection(
+                                    id = UUID.randomUUID().toString(),
+                                    name = name.trim(),
+                                    createdAt = Instant.now(),
+                                )
+                                withContext(Dispatchers.IO) { collectionDao.upsert(collection.toEntity()) }
+                                collections = withContext(Dispatchers.IO) {
+                                    collectionDao.getAll().map(CollectionEntity::toDomain)
+                                }
+                            }
+                        },
+                        onDeleteCollection = { collection ->
+                            activityScope.launch {
+                                withContext(Dispatchers.IO) {
+                                    noteDao.clearCategory(collection.id)
+                                    collectionDao.delete(collection.toEntity())
+                                }
+                                notes = withContext(Dispatchers.IO) { noteDao.getAll().map(NoteEntity::toDomain) }
+                                collections = withContext(Dispatchers.IO) {
+                                    collectionDao.getAll().map(CollectionEntity::toDomain)
+                                }
                             }
                         },
                     )
@@ -73,6 +107,7 @@ private fun NoteEntity.toDomain() = Note(
     id = id,
     title = title,
     content = body,
+    categoryId = categoryId,
     createdAt = Instant.ofEpochMilli(createdAt),
     updatedAt = Instant.ofEpochMilli(updatedAt),
 )
@@ -83,4 +118,17 @@ private fun Note.toEntity() = NoteEntity(
     body = content,
     createdAt = createdAt.toEpochMilli(),
     updatedAt = updatedAt.toEpochMilli(),
+    categoryId = categoryId,
+)
+
+private fun CollectionEntity.toDomain() = NoteCollection(
+    id = id,
+    name = name,
+    createdAt = Instant.ofEpochMilli(createdAt),
+)
+
+private fun NoteCollection.toEntity() = CollectionEntity(
+    id = id,
+    name = name,
+    createdAt = createdAt.toEpochMilli(),
 )
