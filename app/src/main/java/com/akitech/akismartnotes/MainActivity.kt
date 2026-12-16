@@ -1,6 +1,8 @@
 package com.akitech.akismartnotes
 
 import android.os.Bundle
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.room.Room
 import com.akitech.akismartnotes.core.domain.model.Note
 import com.akitech.akismartnotes.core.domain.model.NoteCollection
+import com.akitech.akismartnotes.core.domain.model.NoteAttachment
 import com.akitech.akismartnotes.database.CollectionEntity
 import com.akitech.akismartnotes.database.NoteEntity
 import com.akitech.akismartnotes.database.NotesDatabase
@@ -23,6 +26,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import java.time.Instant
 import java.util.UUID
 
@@ -35,7 +41,7 @@ class MainActivity : ComponentActivity() {
             applicationContext,
             NotesDatabase::class.java,
             "aki-smart-notes.db",
-        ).addMigrations(NotesDatabase.MIGRATION_1_2, NotesDatabase.MIGRATION_2_3).build()
+        ).addMigrations(NotesDatabase.MIGRATION_1_2, NotesDatabase.MIGRATION_2_3, NotesDatabase.MIGRATION_3_4).build()
         val noteDao = database.noteDao()
         val collectionDao = database.collectionDao()
         var notes by mutableStateOf(emptyList<Note>())
@@ -62,8 +68,19 @@ class MainActivity : ComponentActivity() {
                         },
                         onDeleteNote = { note ->
                             activityScope.launch {
-                                withContext(Dispatchers.IO) { noteDao.delete(note.toEntity()) }
+                                withContext(Dispatchers.IO) {
+                                    File(filesDir, "attachments/${note.id}").deleteRecursively()
+                                    noteDao.delete(note.toEntity())
+                                }
                                 notes = withContext(Dispatchers.IO) { noteDao.getAll().map(NoteEntity::toDomain) }
+                            }
+                        },
+                        onAddAttachment = { note, uri ->
+                            withContext(Dispatchers.IO) { copyAttachment(note.id, uri) }
+                        },
+                        onRemoveAttachment = { _, attachment ->
+                            withContext(Dispatchers.IO) {
+                                File(filesDir, attachment.relativePath).delete()
                             }
                         },
                         onCreateCollection = { name ->
@@ -112,6 +129,7 @@ private fun NoteEntity.toDomain() = Note(
     updatedAt = Instant.ofEpochMilli(updatedAt),
     isArchived = isArchived,
     isDeleted = isDeleted,
+    attachments = attachmentsJson.toAttachments(),
 )
 
 private fun Note.toEntity() = NoteEntity(
@@ -123,6 +141,7 @@ private fun Note.toEntity() = NoteEntity(
     categoryId = categoryId,
     isArchived = isArchived,
     isDeleted = isDeleted,
+    attachmentsJson = attachments.toAttachmentsJson(),
 )
 
 private fun CollectionEntity.toDomain() = NoteCollection(
@@ -136,3 +155,55 @@ private fun NoteCollection.toEntity() = CollectionEntity(
     name = name,
     createdAt = createdAt.toEpochMilli(),
 )
+
+
+private fun String.toAttachments(): List<NoteAttachment> = runCatching {
+    val array = JSONArray(this)
+    (0 until array.length()).map { index ->
+        val item = array.getJSONObject(index)
+        NoteAttachment(
+            id = item.getString("id"),
+            displayName = item.getString("displayName"),
+            mimeType = item.getString("mimeType"),
+            relativePath = item.getString("relativePath"),
+            sizeBytes = item.getLong("sizeBytes"),
+        )
+    }
+}.getOrDefault(emptyList())
+
+private fun List<NoteAttachment>.toAttachmentsJson(): String {
+    val array = JSONArray()
+    forEach { attachment ->
+        array.put(
+            JSONObject()
+                .put("id", attachment.id)
+                .put("displayName", attachment.displayName)
+                .put("mimeType", attachment.mimeType)
+                .put("relativePath", attachment.relativePath)
+                .put("sizeBytes", attachment.sizeBytes),
+        )
+    }
+    return array.toString()
+}
+
+private fun MainActivity.copyAttachment(noteId: String, uri: Uri): NoteAttachment? = runCatching {
+    val displayName = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        ?.takeIf { it.isNotBlank() } ?: "attachment"
+    val mimeType = contentResolver.getType(uri) ?: "application/octet-stream"
+    val id = UUID.randomUUID().toString()
+    val safeName = displayName.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
+        .ifBlank { "attachment" }
+    val directory = File(filesDir, "attachments/$noteId").apply { mkdirs() }
+    val target = File(directory, "$id-$safeName")
+    contentResolver.openInputStream(uri)?.use { input ->
+        target.outputStream().use { output -> input.copyTo(output) }
+    } ?: return null
+    NoteAttachment(
+        id = id,
+        displayName = displayName,
+        mimeType = mimeType,
+        relativePath = "attachments/$noteId/${target.name}",
+        sizeBytes = target.length(),
+    )
+}.getOrNull()
