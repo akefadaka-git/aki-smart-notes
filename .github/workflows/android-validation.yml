@@ -62,7 +62,7 @@ jobs:
           packages: platform-tools
 
       - name: Install Android 17 SDK components
-        run: sdkmanager --channel=3 "platforms;android-37" "build-tools;37.0.0"
+        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
 
       - name: Run unit tests, lint, and debug assembly
         run: gradle --no-daemon clean test lint assembleDebug
