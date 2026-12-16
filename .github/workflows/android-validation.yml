@@ -67,6 +67,18 @@ jobs:
       - name: Run unit tests, lint, and debug assembly
         run: gradle --no-daemon clean test lint assembleDebug
 
+      - name: Upload debug APK and validation reports
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: aki-smart-notes-debug-${{ steps.source.outputs.sha }}
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            **/build/test-results/test*/TEST-*.xml
+            **/build/reports/lint-results*
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Publish exact-SHA summary
         if: always()
         env:
@@ -78,6 +90,6 @@ jobs:
             echo
             echo "- Tested source SHA: ${TESTED_SHA}"
             echo "- Result: ${JOB_STATUS}"
-            echo "- Toolchain: JDK 17 / Gradle 9.6.0 / AGP 9.5.3"
+            echo "- Toolchain: JDK 17 / Gradle 9.6.0 / AGP 9.4.0 / Kotlin 2.5.0"
             echo "- Tasks: clean test lint assembleDebug"
           } >> "${GITHUB_STEP_SUMMARY}"

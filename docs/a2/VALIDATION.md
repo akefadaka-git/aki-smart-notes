@@ -7,6 +7,7 @@
 - Run Android Lint.
 - Assemble the debug APK.
 - Print and verify exact checked-out Git SHA.
+- Upload the debug APK and available test/lint reports.
 - Publish tested SHA and task result in Actions job summary.
 
 ## Acceptance criteria
@@ -21,7 +22,7 @@
 | A2-06 | Compose launch surface created | Activity and notes feature |
 | A2-07 | Free GitHub Actions workflow added | android-validation.yml |
 | A2-08 | Exact-SHA checkout guard included | Workflow SHA check |
-| A2-09 | Unit tests, lint, and debug assembly pass | Successful Actions run |
+| A2-09 | Unit tests, lint, and debug assembly pass | Run 49815685204 passed on SHA 7d4bbef928ce9e8f2d148749864a20bd9dbe7b2b using the earlier AGP 9.5.3 / Kotlin 2.4.10 baseline; revalidate the compatibility-aligned baseline |
 | A2-10 | Wrapper scripts/JAR checked in and checksum-verified | Pending A2 task |
 
-A2 cannot be marked complete until A2-09 and A2-10 have evidence and SDK/application identity assumptions are reviewed.
+A2 cannot be marked complete until A2-09 passes on the final pinned toolchain, A2-10 has evidence, and SDK/application identity assumptions are reviewed.
