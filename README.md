@@ -1,83 +1,76 @@
 # AKI SMART NOTES
 
-**Aki Tech PLC** · Standalone Android application · A1 specification v1.0 (frozen)
+**Aki Tech PLC** · Standalone Android application · A1 v1.0 frozen
 
-AKI SMART NOTES is an offline-first, bilingual (English and Amharic) personal knowledge and note-taking application. It combines rich-text notes, journaling, voice capture, document support, organization, reminders, and optional hybrid AI in a privacy-first Android experience.
+An offline-first, bilingual (English and Amharic) personal knowledge and note-taking application with rich-text notes, journaling, voice capture, organization, reminders, document support, and optional hybrid AI.
 
-> **Product boundary:** AKI SMART NOTES is an independent product. It is not AKI FILES, AKI MEDIA, or a module of either application.
+> **Product boundary:** AKI SMART NOTES is independent of AKI FILES and AKI MEDIA. It has its own repository, Android application identity, database, private storage, security boundary, and release lifecycle.
 
 ## Product principles
-
-- Local-first: notes remain usable without an internet connection.
-- Private by default: no automatic cloud upload or AI processing of private notes or recordings.
-- User control: cloud sync, cloud AI, transcription, and sharing are opt-in.
-- Bilingual: English and Amharic throughout, including Ethiopic typography and locale-aware formatting.
-- Reliable: autosave, stable identifiers, versioned sync, recoverable queues, and explicit conflict handling.
-- Premium design: coherent light and dark themes with a polished, futuristic visual language.
+- Local-first notes and search.
+- Privacy by default; no automatic cloud upload or AI processing of private notes/audio.
+- Cloud sync, cloud AI, transcription, and sharing are user-controlled.
+- English and Amharic support, including Ethiopic typography and locale-aware formatting.
+- Premium light and dark themes.
+- Reliable autosave, stable identifiers, versioned synchronization, and explicit conflict handling.
 
 ## Core capabilities
-
-- Rich-text editor with formatting, tables, checklists, images, attachments, autosave, and history.
-- Quick capture, audio recording and playback, pause/resume, and optional transcription.
-- Diaries, reflections, devotionals, meeting minutes, agendas, study and work notes.
-- Built-in and custom categories, folders, tags, linked notes, smart timeline, and calendar.
-- Reminders, meeting participants, decisions, and action items.
-- Import/export for supported document formats, including PDF, TXT, and DOCX.
-- Search across titles, content, tags, categories, and available transcripts.
-- Optional AI summaries, semantic search, organization suggestions, and meeting insights.
-- App lock, biometric protection, and encryption for sensitive content.
+- Rich-text editor, tables, checklists, images, attachments, autosave, and history.
+- Quick capture, audio recording/playback, pause/resume, and optional transcription.
+- Diaries, reflections, devotionals, meetings, agendas, study and work notes.
+- Categories, folders, tags, linked notes, timeline, calendar, and reminders.
+- Import/export for supported formats including PDF, TXT, and DOCX.
+- Local search plus optional AI summaries, semantic search, and meeting insights.
+- App lock, biometric protection, encryption for sensitive content.
 - Optional cloud backup and multi-device sync.
 
-## Technology baseline
-
+## Technology
 Kotlin · Jetpack Compose · Material 3 · Clean Architecture · MVVM · modular Gradle · Room/SQLite · DataStore · Hilt · WorkManager · Coroutines · Retrofit/OkHttp · Android Keystore.
 
-## Controlled A1 documents
+## Controlled documentation
+- [A1 Product Requirements](docs/a1/PRD.md) — AKISN-A1-PRD-001
+- [A1 Architecture Decisions](docs/a1/ADR.md) — AKISN-A1-ADR-001
+- [A1 Integration Contract](docs/a1/INTEGRATION.md) — AKISN-A1-INT-001
+- [A1 Security and Privacy](docs/a1/SECURITY.md) — AKISN-A1-SEC-001
+- [A1 UX and Localization](docs/a1/UX-LOCALIZATION.md) — AKISN-A1-UX-001
+- [A1 Acceptance Gate](docs/a1/A1-GATE.md) — AKISN-A1-GATE-001
 
-| ID | Document |
-|---|---|
-| AKISN-A1-PRD-001 | Product Requirements Document |
-| AKISN-A1-ADR-001 | Architecture Decision Record |
-| AKISN-A1-INT-001 | Integration and Data Contract |
-| AKISN-A1-SEC-001 | Security and Privacy Baseline |
-| AKISN-A1-UX-001 | UX, Design and Localization Baseline |
-| AKISN-A1-GATE-001 | A1 Acceptance and Lifecycle Gate |
+All A1 documents are v1.0 frozen. Material changes require documented revision.
 
-All six documents are version 1.0 and form the frozen A1 baseline. Material changes require a documented revision.
+## A2 foundation
+- [Repository assessment](docs/a2/REPOSITORY-ASSESSMENT.md)
+- [Toolchain compatibility](docs/a2/TOOLCHAIN.md)
+- [Module architecture](docs/a2/MODULE-ARCHITECTURE.md)
+- [Validation plan](docs/a2/VALIDATION.md)
+
+**Proposed Android application ID:** `com.akitech.akismartnotes` (confirm before public distribution).
 
 ## Delivery lifecycle
+1. **A1 — Specification/freeze:** complete.
+2. **A2 — Repository and Android foundation:** in progress; final pinned-toolchain CI evidence, Wrapper validation, and repository-protection review pending.
+3. **A3 — Feature implementation:** not started.
+4. **A4 — Exact-SHA acceptance:** not started.
+5. **A5 — Release:** not ready.
 
-1. **A1 — Assessment/specification/freeze:** complete.
-2. **A2 — Repository and foundation assessment:** pending.
-3. **A3 — Implementation:** not started.
-4. **A4 — Exact-SHA verification:** not started.
-5. **A5 — Release:** not started.
+A1 completion is a specification milestone, not an implementation or release claim.
 
-A1 is 100% complete as a specification milestone. This does not mean the Android application has been implemented or is release-ready.
-
-## Repository structure
-
+## Repository layout
 ```
-.
-├── README.md
-└── docs/
-    └── a1/
-        ├── PRD.md
-        ├── ADR.md
-        ├── INTEGRATION.md
-        ├── SECURITY.md
-        ├── UX-LOCALIZATION.md
-        └── A1-GATE.md
+app/
+core/
+  common/
+  domain/
+  data/
+  database/
+  designsystem/
+feature/
+  notes/
+  editor/
+  settings/
+gradle/
+  wrapper/
+docs/
+  a1/
+  a2/
+.github/workflows/
 ```
-
-The Android project foundation will be established after A2.
-
-## Scope separation
-
-This repository is the sole source of truth for AKI SMART NOTES. Do not copy implementation code, application IDs, databases, private storage, credentials, or release configuration from AKI FILES or AKI MEDIA. Cross-product exchange must use explicit Android sharing/export or separately reviewed and approved contracts.
-
-## Status
-
-**Current phase:** A1 frozen; A2 pending.  
-**Implementation status:** not started.  
-**Release readiness:** not ready; no Android build or tests exist yet.
