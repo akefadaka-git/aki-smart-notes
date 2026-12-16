@@ -14,4 +14,5 @@ data class NoteEntity(
     val categoryId: String? = null,
     @ColumnInfo(defaultValue = "0") val isArchived: Boolean = false,
     @ColumnInfo(defaultValue = "0") val isDeleted: Boolean = false,
+    @ColumnInfo(defaultValue = "'[]'") val attachmentsJson: String = "[]",
 )
