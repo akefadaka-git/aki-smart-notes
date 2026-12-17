@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -48,10 +49,10 @@ fun VaultScreen(
     onCreateVault: () -> Unit,
     onUnlock: () -> Unit,
     onLock: () -> Unit,
-    onSaveNote: (VaultNote) -> Unit,
-    onDeleteNote: (VaultNote) -> Unit,
+    onSaveNote: suspend (VaultNote) -> Unit,
+    onDeleteNote: suspend (VaultNote) -> Unit,
     onAddAttachment: suspend (VaultNote, Uri) -> VaultNote?,
-    onRemoveAttachment: (VaultNote, String) -> VaultNote?,
+    onRemoveAttachment: suspend (VaultNote, String) -> VaultNote?,
 ) {
     var editingNote by remember { mutableStateOf<VaultNote?>(null) }
     var title by remember { mutableStateOf("") }
@@ -110,8 +111,10 @@ fun VaultScreen(
                 Button(onClick = {
                     val now = System.currentTimeMillis()
                     val created = VaultNote(UUID.randomUUID().toString(), "", "", now, now)
-                    onSaveNote(created)
-                    editingNote = created
+                    scope.launch {
+                        onSaveNote(created)
+                        editingNote = created
+                    }
                     title = ""
                     body = ""
                 }) { Text("New secure note") }
@@ -165,7 +168,9 @@ fun VaultScreen(
                                 Text("${attachment.mimeType} · ${attachment.sizeBytes} bytes", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             TextButton(onClick = {
+                                scope.launch {
                                 onRemoveAttachment(current, attachment.id)?.let { editingNote = it }
+                            }
                             }) { Text("Remove") }
                         }
                     }
@@ -180,8 +185,10 @@ fun VaultScreen(
                         content = body,
                         updatedAt = System.currentTimeMillis(),
                     )
-                    onSaveNote(updated)
-                    editingNote = updated
+                    scope.launch {
+                        onSaveNote(updated)
+                        editingNote = updated
+                    }
                 }) { Text("Save securely") }
             }
         }
@@ -192,7 +199,12 @@ fun VaultScreen(
             title = "Delete secure note?",
             message = "This permanently deletes the encrypted note and its encrypted attachments.",
             confirmLabel = "Delete",
-            onConfirm = { onDeleteNote(note); pendingDelete = null },
+            onConfirm = {
+                scope.launch {
+                    onDeleteNote(note)
+                    pendingDelete = null
+                }
+            },
             onDismiss = { pendingDelete = null },
         )
     }
