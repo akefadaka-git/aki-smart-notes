@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,6 +43,7 @@ import java.util.UUID
 
 @Composable
 fun VaultScreen(
+    contentPadding: PaddingValues = PaddingValues(0.dp),
     isConfigured: Boolean,
     isUnlocked: Boolean,
     notes: List<VaultNote>,
@@ -76,7 +78,7 @@ fun VaultScreen(
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
+        Modifier.fillMaxSize().padding(contentPadding).verticalScroll(rememberScrollState()).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         AkiPageHeader(
