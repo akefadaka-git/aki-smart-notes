@@ -67,7 +67,7 @@ class VaultCryptoManager(context: Context) {
         val iv = wrapped.copyOfRange(0, GCM_IV_BYTES)
         pendingWrappedCiphertext = wrapped.copyOfRange(GCM_IV_BYTES, wrapped.size)
         return Cipher.getInstance(TRANSFORMATION).apply {
-            init(Cipher.DECRYPT_MODE, getOrCreateWrappingKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+            init(Cipher.DECRYPT_MODE, getExistingWrappingKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
         }
     }
 
@@ -123,6 +123,12 @@ class VaultCryptoManager(context: Context) {
         pendingDataKey = null
         pendingWrappedCiphertext?.fill(0)
         pendingWrappedCiphertext = null
+    }
+
+    private fun getExistingWrappingKey(): SecretKey {
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        return keyStore.getKey(keyAlias, null) as? SecretKey
+            ?: throw IOException("The Android Keystore vault key is missing or invalidated; encrypted content cannot be recovered in this build.")
     }
 
     private fun getOrCreateWrappingKey(): SecretKey {
