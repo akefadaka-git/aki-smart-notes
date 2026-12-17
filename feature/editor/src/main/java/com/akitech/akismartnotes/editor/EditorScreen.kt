@@ -287,10 +287,18 @@ fun EditorScreen(
                                 TextButton(onClick = {
                                     scope.launch {
                                         val uri = onAttachmentContentUri(attachment)
-                                        val cleaned = removeAttachmentEmbedJson(editorState.toJson(), uri)
-                                        if (cleaned != editorState.toJson()) documentSeed = cleaned
+                                        val originalJson = editorState.toJson()
+                                        val cleaned = removeAttachmentEmbedJson(originalJson, uri)
+                                        val cleanedMarkdown = if (uri.isNullOrBlank()) editorState.toMarkdown()
+                                            else editorState.toMarkdown().replace(
+                                                Regex("!?\\[[^]]*]\\(${Regex.escape(uri)}\\)"),
+                                                "",
+                                            )
+                                        if (cleaned != originalJson) documentSeed = cleaned
                                         onRemoveAttachment(attachment)
-                                        attachments = attachments.filterNot { it.id == attachment.id }
+                                        val remainingAttachments = attachments.filterNot { it.id == attachment.id }
+                                        attachments = remainingAttachments
+                                        onAutosave(title, cleanedMarkdown, cleaned, collectionId, remainingAttachments)
                                     }
                                 }) { Text("Remove") }
                             }
