@@ -60,6 +60,7 @@ fun VaultScreen(
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<VaultNote?>(null) }
+    var showSetupWarning by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(isUnlocked) {
@@ -100,7 +101,7 @@ fun VaultScreen(
             AkiSectionCard(title = "Create your encrypted vault", subtitle = "A random 256-bit data key is wrapped by Android Keystore and requires strong biometric authentication. Newer Android versions can also use the device credential.") {
                 Text("Vault content and attachments are encrypted with AES-GCM before they are written to app-private storage. The vault key is not stored in plaintext.", style = MaterialTheme.typography.bodyMedium)
                 Text("Important: protect your device account and keep your device credential available. Recovery after Keystore key invalidation is not yet supported in this build.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                Button(onClick = onCreateVault) { Text("Create secure vault") }
+                Button(onClick = { showSetupWarning = true }) { Text("Create secure vault") }
             }
         } else if (!isUnlocked) {
             AkiSectionCard(title = "Vault locked", subtitle = "No vault titles, note bodies or attachment names are shown while locked.") {
@@ -194,6 +195,16 @@ fun VaultScreen(
                 }) { Text("Save securely") }
             }
         }
+    }
+
+    if (showSetupWarning) {
+        AkiConfirmDialog(
+            title = "Confirm secure vault setup",
+            message = "The vault key is protected by Android Keystore. If the key is invalidated by device security changes, recovery is not available in this build and encrypted content may become inaccessible. Continue only if you understand this limitation.",
+            confirmLabel = "I understand — continue",
+            onConfirm = { showSetupWarning = false; onCreateVault() },
+            onDismiss = { showSetupWarning = false },
+        )
     }
 
     pendingDelete?.let { note ->
