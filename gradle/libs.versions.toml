@@ -11,7 +11,7 @@ work = "2.12.0"
 hilt = "2.61"
 coroutines = "1.11.0"
 junit = "4.13.2"
-textkit = "1.0.0-rc02"
+textkit = "1.0.0-rc01"
 biometric = "1.4.0"
 
 [plugins]
