@@ -302,6 +302,7 @@ class MainActivity : ComponentActivity() {
             vaultAuthLauncher.launch(buildVaultAuthRequest(cipher, creating = true))
         }.onFailure {
             pendingVaultAction = null
+            lockVaultNow()
             vaultError = it.message ?: "Unable to prepare secure vault creation."
         }
     }
