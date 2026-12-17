@@ -23,7 +23,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.akitech.akismartnotes.core.domain.model.NoteAttachment
 import com.akitech.akismartnotes.core.domain.model.NoteCollection
-import com.jjrodcast.textkit.editor.core.parser.EmbedTypes
 import com.jjrodcast.textkit.theme.TextKitTheme
 import com.jjrodcast.textkit.ui.TextKitAlignPopup
 import com.jjrodcast.textkit.ui.TextKitColorsPopup
@@ -42,6 +41,9 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
 
 private const val CHECKLIST_TYPE = "akiChecklist"
+private const val IMAGE_EMBED_TYPE = "image"
+private const val DOCUMENT_EMBED_TYPE = "document"
+private const val TABLE_EMBED_TYPE = "table"
 
 private data class ChecklistItem(val id: String, val text: String, val checked: Boolean)
 
@@ -108,7 +110,7 @@ fun EditorScreen(
                             .put("type", "image")
                             .put("attrs", JSONObject().put("url", contentUri).put("name", attachment.displayName))
                             .toString()
-                        editorState.insertEmbed(EmbedTypes.Image, raw, attachment.displayName)
+                        editorState.insertEmbed(IMAGE_EMBED_TYPE, raw, attachment.displayName)
                     }
                 }
             }
@@ -125,7 +127,7 @@ fun EditorScreen(
                             .put("type", "document")
                             .put("attrs", JSONObject().put("url", contentUri).put("name", attachment.displayName))
                             .toString()
-                        editorState.insertEmbed(EmbedTypes.Document, raw, attachment.displayName)
+                        editorState.insertEmbed(DOCUMENT_EMBED_TYPE, raw, attachment.displayName)
                     }
                 }
             }
@@ -208,7 +210,7 @@ fun EditorScreen(
                 isBlockquoteActive = editorState.isBlockquoteActive,
                 onImageClick = { selected -> if (selected) imagePicker.launch(arrayOf("image/*")) },
                 onDocumentClick = { selected -> if (selected) filePicker.launch(arrayOf("*/*")) },
-                onTableClick = { selected -> if (selected) editorState.insertEmbed(EmbedTypes.Table, emptyTableJson(), "Table") },
+                onTableClick = { selected -> if (selected) editorState.insertEmbed(TABLE_EMBED_TYPE, emptyTableJson(), "Table") },
                 onUndoClick = { editorState.undo() },
                 onRedoClick = { editorState.redo() },
                 canUndo = editorState.canUndo,
