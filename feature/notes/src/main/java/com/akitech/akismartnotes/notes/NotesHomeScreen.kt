@@ -38,17 +38,19 @@ import com.akitech.akismartnotes.core.domain.model.Note
 import com.akitech.akismartnotes.core.domain.model.NoteCollection
 import com.akitech.akismartnotes.core.domain.model.NoteAttachment
 import com.akitech.akismartnotes.core.domain.model.NoteLifecycle
+import com.akitech.akismartnotes.core.domain.model.VaultNote
 import com.akitech.akismartnotes.editor.EditorScreen
 import com.akitech.akismartnotes.designsystem.AkiPageHeader
 import com.akitech.akismartnotes.designsystem.AkiSectionCard
 import com.akitech.akismartnotes.settings.SettingsScreen
+import com.akitech.akismartnotes.settings.VaultScreen
 import java.text.DateFormat
 import java.time.Instant
 import java.util.Date
 import java.util.UUID
 
 private enum class MainTab(val label: String, val glyph: String) {
-    Home("Home", "⌂"), Notes("Notes", "▤"), Collections("Collections", "▦"), Settings("Settings", "⚙")
+    Home("Home", "⌂"), Notes("Notes", "▤"), Collections("Collections", "▦"), Vault("Vault", "◇"), Settings("Settings", "⚙")
 }
 
 private enum class NoteView(val label: String) {
@@ -73,6 +75,17 @@ fun NotesHomeScreen(
     onOpenAttachment: (NoteAttachment) -> String?,
     onCreateCollection: (String) -> Unit,
     onDeleteCollection: (NoteCollection) -> Unit,
+    vaultConfigured: Boolean,
+    vaultUnlocked: Boolean,
+    vaultNotes: List<VaultNote>,
+    vaultError: String?,
+    onCreateVault: () -> Unit,
+    onUnlockVault: () -> Unit,
+    onLockVault: () -> Unit,
+    onSaveVaultNote: suspend (VaultNote) -> Unit,
+    onDeleteVaultNote: suspend (VaultNote) -> Unit,
+    onAddVaultAttachment: suspend (VaultNote, Uri) -> VaultNote?,
+    onRemoveVaultAttachment: suspend (VaultNote, String) -> VaultNote?,
 ) {
     var selectedTab by remember { mutableStateOf(MainTab.Home) }
     var editingNote by remember { mutableStateOf<Note?>(null) }
@@ -93,7 +106,7 @@ fun NotesHomeScreen(
             }
         },
         floatingActionButton = {
-            if (editingNote == null && selectedTab != MainTab.Settings && selectedTab != MainTab.Collections) {
+            if (editingNote == null && selectedTab != MainTab.Settings && selectedTab != MainTab.Collections && selectedTab != MainTab.Vault) {
                 FloatingActionButton(onClick = { editingNote = newNote() }) {
                     Text("+", style = MaterialTheme.typography.headlineMedium)
                 }
@@ -148,6 +161,19 @@ fun NotesHomeScreen(
                 { editingNote = it }, onSaveNote, onDeleteNote, padding,
             )
             MainTab.Collections -> CollectionsContent(collections, notes, onCreateCollection, onDeleteCollection, padding)
+            MainTab.Vault -> VaultScreen(
+                isConfigured = vaultConfigured,
+                isUnlocked = vaultUnlocked,
+                notes = vaultNotes,
+                errorMessage = vaultError,
+                onCreateVault = onCreateVault,
+                onUnlock = onUnlockVault,
+                onLock = onLockVault,
+                onSaveNote = onSaveVaultNote,
+                onDeleteNote = onDeleteVaultNote,
+                onAddAttachment = onAddVaultAttachment,
+                onRemoveAttachment = onRemoveVaultAttachment,
+            )
             MainTab.Settings -> SettingsScreen(padding)
         }
     }
