@@ -26,6 +26,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -96,6 +97,11 @@ fun NotesHomeScreen(
     onRemoveVaultAttachment: suspend (VaultNote, String) -> VaultNote?,
 ) {
     var selectedTab by remember { mutableStateOf(MainTab.Home) }
+    var previousTab by remember { mutableStateOf(MainTab.Home) }
+    LaunchedEffect(selectedTab) {
+        if (previousTab == MainTab.Vault && selectedTab != MainTab.Vault) onLockVault()
+        previousTab = selectedTab
+    }
     var editingNote by remember { mutableStateOf<Note?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var noteView by remember { mutableStateOf(NoteView.ACTIVE) }
