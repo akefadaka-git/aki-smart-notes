@@ -42,6 +42,9 @@ import com.akitech.akismartnotes.core.domain.model.VaultNote
 import com.akitech.akismartnotes.editor.EditorScreen
 import com.akitech.akismartnotes.designsystem.AkiPageHeader
 import com.akitech.akismartnotes.designsystem.AkiConfirmDialog
+import com.akitech.akismartnotes.designsystem.AkiBarChartCard
+import com.akitech.akismartnotes.designsystem.AkiChartEntry
+import com.akitech.akismartnotes.designsystem.AkiStatCard
 import com.akitech.akismartnotes.designsystem.AkiSectionCard
 import com.akitech.akismartnotes.settings.SettingsScreen
 import com.akitech.akismartnotes.settings.VaultScreen
@@ -49,6 +52,10 @@ import java.text.DateFormat
 import java.time.Instant
 import java.util.Date
 import java.util.UUID
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.TextStyle
+import java.util.Locale
 
 private enum class MainTab(val label: String, val glyph: String) {
     Home("Home", "⌂"), Notes("Notes", "▤"), Collections("Collections", "▦"), Vault("Vault", "◇"), Settings("Settings", "⚙")
@@ -201,7 +208,18 @@ private fun HomeContent(
         Text("A private space for everything on your mind.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(22.dp))
         OutlinedTextField(searchQuery, onSearchChange, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search your notes") }, leadingIcon = { Text("⌕") })
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AkiStatCard("Notes", totalNotes.toString(), modifier = Modifier.weight(1f))
+            AkiStatCard("Collections", collections.size.toString(), modifier = Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(12.dp))
+        AkiBarChartCard(
+            title = "Writing activity · last 7 days",
+            entries = if (notes.isEmpty()) emptyList() else activityEntries,
+            emptyMessage = "Your writing activity will appear here after you create notes.",
+        )
+        Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Recent notes", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text("$totalNotes saved", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -245,6 +263,16 @@ private fun NotesContent(
             }
         }.filter { it.title.contains(searchQuery, true) || it.content.contains(searchQuery, true) }
             .sortedByDescending { it.updatedAt }
+    }
+    val activityEntries = remember(notes) {
+        val today = LocalDate.now()
+        (6 downTo 0).map { offset ->
+            val day = today.minusDays(offset.toLong())
+            AkiChartEntry(
+                label = day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                value = notes.count { it.updatedAt.atZone(ZoneId.systemDefault()).toLocalDate() == day }.toFloat(),
+            )
+        }
     }
     Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 22.dp)) {
         Spacer(Modifier.height(24.dp))
