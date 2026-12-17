@@ -65,6 +65,7 @@ fun NotesHomeScreen(
     onSaveNote: (Note) -> Unit,
     onDeleteNote: (Note) -> Unit,
     onAddAttachment: suspend (Note, Uri) -> NoteAttachment?,
+    onAttachmentContentUri: (NoteAttachment) -> String?,
     onRemoveAttachment: suspend (Note, NoteAttachment) -> Unit,
     onLoadAttachmentImage: suspend (NoteAttachment) -> Bitmap?,
     onOpenAttachment: (NoteAttachment) -> String?,
@@ -103,29 +104,33 @@ fun NotesHomeScreen(
                 noteId = current.id,
                 noteTitle = current.title,
                 noteBody = current.content,
+                initialDocumentJson = current.richDocumentJson,
                 initialAttachments = current.attachments,
                 collections = collections,
                 selectedCollectionId = current.categoryId,
-                onAutosave = { title, body, collectionId, attachments ->
+                onAutosave = { title, body, richDocumentJson, collectionId, attachments ->
                     onSaveNote(current.copy(
                         title = title.trim(),
                         content = body,
                         categoryId = collectionId,
                         attachments = attachments,
+                        richDocumentJson = richDocumentJson,
                         updatedAt = Instant.now(),
                     ))
                 },
-                onSave = { title, body, collectionId, attachments ->
+                onSave = { title, body, richDocumentJson, collectionId, attachments ->
                     onSaveNote(current.copy(
                         title = title.trim(),
                         content = body,
                         categoryId = collectionId,
                         attachments = attachments,
+                        richDocumentJson = richDocumentJson,
                         updatedAt = Instant.now(),
                     ))
                     editingNote = null
                 },
                 onAddAttachment = { uri -> onAddAttachment(current, uri) },
+                onAttachmentContentUri = onAttachmentContentUri,
                 onRemoveAttachment = { attachment -> onRemoveAttachment(current, attachment) },
                 onLoadImage = onLoadAttachmentImage,
                 onOpenAttachment = onOpenAttachment,
