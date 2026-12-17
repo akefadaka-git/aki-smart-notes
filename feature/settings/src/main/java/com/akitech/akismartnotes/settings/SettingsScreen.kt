@@ -3,56 +3,56 @@ package com.akitech.akismartnotes.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.akitech.akismartnotes.designsystem.AkiPageHeader
+import com.akitech.akismartnotes.designsystem.AkiSectionCard
+import com.akitech.akismartnotes.designsystem.AkiSettingRow
 
 @Composable
 fun SettingsScreen(contentPadding: PaddingValues = PaddingValues(0.dp)) {
-    var cloudAiEnabled by remember { mutableStateOf(false) }
-    var appLockEnabled by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxSize().padding(contentPadding).padding(22.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        Modifier.fillMaxSize().padding(contentPadding).verticalScroll(rememberScrollState()).padding(22.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("Settings", style = MaterialTheme.typography.headlineMedium)
-        Text("Privacy and experience controls", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Privacy by default", style = MaterialTheme.typography.titleMedium)
-                Text("Notes stay on this device in this starter build. Cloud sync and cloud AI are not connected.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+        AkiPageHeader(
+            title = "Settings & configuration",
+            subtitle = "Control your writing environment, local data and privacy.",
+            eyebrow = "AKI SMART NOTES",
+        )
+        AkiSectionCard(title = "Appearance", subtitle = "A consistent interface across every workspace.") {
+            AkiSettingRow("Color theme", "Light and dark palettes follow your device theme.", "System")
+            Spacer(Modifier.height(4.dp))
+            AkiSettingRow("Design system", "Unified headers, cards, dialogs, spacing and typography.", "Active")
         }
-        SettingToggle("Cloud AI", "Optional cloud processing (not connected yet)", cloudAiEnabled) { cloudAiEnabled = it }
-        SettingToggle("App lock", "Biometric and device-lock protection (coming next)", appLockEnabled) { appLockEnabled = it }
-        Text("AKI SMART NOTES · Aki Tech PLC · Foundation build", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun SettingToggle(title: String, description: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        androidx.compose.foundation.layout.Row(
-            Modifier.fillMaxWidth().padding(18.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
+        AkiSectionCard(title = "Editor", subtitle = "Structured editing, not Markdown-only preview.") {
+            AkiSettingRow("Rich-text editing", "Formatting, headings, links, lists and block quotes.", "Enabled")
+            AkiSettingRow("Tables", "Editable cells, rows, columns, headers and table history.", "Enabled")
+            AkiSettingRow("Checklists", "Editable task blocks with persistent checked state.", "Enabled")
+            AkiSettingRow("Undo and redo", "Formatting-aware editor history.", "Enabled")
+            AkiSettingRow("Autosave", "Local autosave with a 700 ms quiet period.", "Enabled")
+        }
+        AkiSectionCard(title = "Privacy & security", subtitle = "Private content remains local unless you explicitly choose otherwise.") {
+            AkiSettingRow("Local storage", "Notes and attachments are stored on this device.", "On-device")
+            AkiSettingRow("Secure Vault", "Encrypted vault storage and biometric/device authentication are being implemented. Vault protection is not enabled yet.", "In progress")
+            AkiSettingRow("Cloud AI", "No note or attachment is sent to a cloud AI service automatically.", "Off")
+            AkiSettingRow("Cloud sync", "No cloud synchronization is connected in this build.", "Not connected")
+        }
+        AkiSectionCard(title = "Storage & configuration") {
+            AkiSettingRow("Attachment storage", "App-private files with content-URI access controls.", "Private")
+            AkiSettingRow("Document format", "Versioned structured JSON with Markdown retained for compatibility.", "Versioned")
+            AkiSettingRow("Language", "English and Amharic product direction; localization work continues.", "EN / አማ")
+        }
+        AkiSectionCard(title = "About") {
+            AkiSettingRow("Product", "AKI SMART NOTES", "0.1.0")
+            AkiSettingRow("Publisher", "Aki Tech PLC")
         }
     }
 }
