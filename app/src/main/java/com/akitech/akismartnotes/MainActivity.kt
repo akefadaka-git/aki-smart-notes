@@ -4,7 +4,6 @@ import android.os.Bundle
 import android.content.Intent
 import android.content.ActivityNotFoundException
 import android.graphics.BitmapFactory
-import android.widget.Toast
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
@@ -93,17 +92,30 @@ class MainActivity : ComponentActivity() {
                         },
                         onOpenAttachment = { attachment ->
                             runCatching {
-                                val file = File(filesDir, attachment.relativePath)
+                                val attachmentRoot = File(filesDir, "attachments").canonicalFile
+                                val file = File(filesDir, attachment.relativePath).canonicalFile
+                                require(file.path.startsWith(attachmentRoot.path + File.separator)) {
+                                    "Attachment path is invalid."
+                                }
                                 require(file.isFile) { "Attachment is missing from this device." }
-                                val uri = FileProvider.getUriForFile(this@MainActivity, applicationContext.packageName + ".fileprovider", file)
+                                val uri = FileProvider.getUriForFile(
+                                    this@MainActivity,
+                                    applicationContext.packageName + ".fileprovider",
+                                    file,
+                                )
                                 val intent = Intent(Intent.ACTION_VIEW).apply {
-                                    setDataAndType(uri, attachment.mimeType.ifBlank { "*/*" })
+                                    setDataAndType(uri, attachment.mimeType.ifBlank { "application/octet-stream" })
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
                                 startActivity(intent)
-                            }.onFailure { error ->
-                                val message = if (error is ActivityNotFoundException) "No app is available to open this file type." else error.message ?: "Unable to open attachment."
-                                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                                null
+                            }.getOrElse { error ->
+                                when (error) {
+                                    is ActivityNotFoundException -> "No app is installed that can open this file type."
+                                    is SecurityException -> "Android denied access to this attachment."
+                                    else -> error.message?.takeIf { it.isNotBlank() }
+                                        ?: "Unable to open attachment. Try another app or file."
+                                }
                             }
                         },
                         onCreateCollection = { name ->
