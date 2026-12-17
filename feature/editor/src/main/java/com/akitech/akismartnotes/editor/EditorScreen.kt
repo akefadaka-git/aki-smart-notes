@@ -166,7 +166,10 @@ fun EditorScreen(
     TextKitTheme(darkTheme = isSystemInDarkTheme()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onCancel) { Text("Close") }
+                TextButton(onClick = {
+                    onAutosave(title, editorState.toMarkdown(), editorState.toJson(), collectionId, attachments)
+                    onCancel()
+                }) { Text("Close") }
                 Column(horizontalAlignment = Alignment.End) {
                     Text("AKI SMART NOTES", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     Text(saveState, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
