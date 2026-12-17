@@ -41,6 +41,7 @@ import com.akitech.akismartnotes.core.domain.model.NoteLifecycle
 import com.akitech.akismartnotes.core.domain.model.VaultNote
 import com.akitech.akismartnotes.editor.EditorScreen
 import com.akitech.akismartnotes.designsystem.AkiPageHeader
+import com.akitech.akismartnotes.designsystem.AkiConfirmDialog
 import com.akitech.akismartnotes.designsystem.AkiSectionCard
 import com.akitech.akismartnotes.settings.SettingsScreen
 import com.akitech.akismartnotes.settings.VaultScreen
@@ -162,6 +163,7 @@ fun NotesHomeScreen(
             )
             MainTab.Collections -> CollectionsContent(collections, notes, onCreateCollection, onDeleteCollection, padding)
             MainTab.Vault -> VaultScreen(
+                contentPadding = padding,
                 isConfigured = vaultConfigured,
                 isUnlocked = vaultUnlocked,
                 notes = vaultNotes,
@@ -205,10 +207,11 @@ private fun HomeContent(
             Text("$totalNotes saved", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(10.dp))
-        if (notes.isEmpty()) Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Your space starts here", style = MaterialTheme.typography.titleMedium)
-                Text("Capture an idea, make a plan, or write a reflection. Your notes stay on this device.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (notes.isEmpty()) {
+            AkiSectionCard(
+                title = "Your space starts here",
+                subtitle = "Capture an idea, make a plan, or write a reflection. Your notes stay on this device.",
+            ) {
                 Button(onClick = onCreateNote) { Text("Create your first note") }
             }
         } else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
@@ -306,17 +309,15 @@ private fun NotesContent(
         }
     }
     notePendingPermanentDelete?.let { note ->
-        AlertDialog(
-            onDismissRequest = { notePendingPermanentDelete = null },
-            title = { Text("Delete permanently?") },
-            text = { Text("This permanently removes this note from this device. This action cannot be undone.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    onPermanentlyDelete(note)
-                    notePendingPermanentDelete = null
-                }) { Text("Delete permanently") }
+        AkiConfirmDialog(
+            title = "Delete permanently?",
+            message = "This permanently removes this note from this device. This action cannot be undone.",
+            confirmLabel = "Delete permanently",
+            onConfirm = {
+                onPermanentlyDelete(note)
+                notePendingPermanentDelete = null
             },
-            dismissButton = { TextButton(onClick = { notePendingPermanentDelete = null }) { Text("Cancel") } },
+            onDismiss = { notePendingPermanentDelete = null },
         )
     }
 }
