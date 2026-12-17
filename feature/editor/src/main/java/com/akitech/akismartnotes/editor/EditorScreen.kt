@@ -34,7 +34,7 @@ fun EditorScreen(
     onAddAttachment: suspend (Uri) -> NoteAttachment?,
     onRemoveAttachment: suspend (NoteAttachment) -> Unit,
     onLoadImage: suspend (NoteAttachment) -> Bitmap?,
-    onOpenAttachment: (NoteAttachment) -> Unit,
+    onOpenAttachment: (NoteAttachment) -> String?,
     onCancel: () -> Unit,
 ) {
     var title by remember(noteId, noteTitle) { mutableStateOf(noteTitle) }
@@ -44,6 +44,7 @@ fun EditorScreen(
     var saveState by remember(noteId) { mutableStateOf("Saved on this device") }
     var hasEdited by remember(noteId) { mutableStateOf(false) }
     var preview by remember(noteId) { mutableStateOf(false) }
+    var attachmentOpenError by remember(noteId) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     fun appendAttachment(attachment: NoteAttachment) {
@@ -164,7 +165,7 @@ fun EditorScreen(
                                 Text(if (attachment.mimeType.startsWith("image/")) "Image · stored offline" else "File · stored offline",
                                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            TextButton(onClick = { onOpenAttachment(attachment) }) { Text("Open") }
+                            TextButton(onClick = { attachmentOpenError = onOpenAttachment(attachment) }) { Text("Open") }
                             TextButton(onClick = {
                                 scope.launch {
                                     onRemoveAttachment(attachment)
@@ -176,6 +177,13 @@ fun EditorScreen(
                         }
                     }
                 }
+            }
+        }
+        attachmentOpenError?.let { message ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(message, Modifier.weight(1f), color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { attachmentOpenError = null }) { Text("Dismiss") }
             }
         }
         Spacer(Modifier.height(4.dp))
