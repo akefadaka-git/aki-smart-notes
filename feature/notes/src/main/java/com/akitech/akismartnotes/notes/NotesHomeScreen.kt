@@ -67,7 +67,7 @@ fun NotesHomeScreen(
     onAddAttachment: suspend (Note, Uri) -> NoteAttachment?,
     onRemoveAttachment: suspend (Note, NoteAttachment) -> Unit,
     onLoadAttachmentImage: suspend (NoteAttachment) -> Bitmap?,
-    onOpenAttachment: (NoteAttachment) -> Unit,
+    onOpenAttachment: (NoteAttachment) -> String?,
     onCreateCollection: (String) -> Unit,
     onDeleteCollection: (NoteCollection) -> Unit,
 ) {
