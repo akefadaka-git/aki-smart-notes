@@ -288,12 +288,18 @@ fun EditorScreen(
                                     scope.launch {
                                         val uri = onAttachmentContentUri(attachment)
                                         val originalJson = editorState.toJson()
-                                        val cleaned = removeAttachmentEmbedJson(originalJson, uri)
-                                        val cleanedMarkdown = if (uri.isNullOrBlank()) editorState.toMarkdown()
-                                            else editorState.toMarkdown().replace(
+                                        val cleaned = removeAttachmentEmbedJson(originalJson, uri, attachment.id)
+                                        var cleanedMarkdown = editorState.toMarkdown()
+                                        if (!uri.isNullOrBlank()) {
+                                            cleanedMarkdown = cleanedMarkdown.replace(
                                                 Regex("!?\\[[^]]*]\\(${Regex.escape(uri)}\\)"),
                                                 "",
                                             )
+                                        }
+                                        cleanedMarkdown = cleanedMarkdown.replace(
+                                            Regex("!?\\[[^]]*]\\(attachment:${Regex.escape(attachment.id)}\\)"),
+                                            "",
+                                        )
                                         if (cleaned != originalJson) documentSeed = cleaned
                                         onRemoveAttachment(attachment)
                                         val remainingAttachments = attachments.filterNot { it.id == attachment.id }
@@ -407,8 +413,8 @@ private fun serializeChecklist(items: List<ChecklistItem>): String {
     return JSONObject().put("type", CHECKLIST_TYPE).put("items", array).toString()
 }
 
-private fun removeAttachmentEmbedJson(rawJson: String, contentUri: String?): String {
-    if (contentUri.isNullOrBlank()) return rawJson
+private fun removeAttachmentEmbedJson(rawJson: String, contentUri: String?, attachmentId: String): String {
+    val legacyUrl = "attachment:$attachmentId"
     return runCatching {
         val root = JSONObject(rawJson)
         fun clean(node: JSONObject) {
@@ -417,7 +423,7 @@ private fun removeAttachmentEmbedJson(rawJson: String, contentUri: String?): Str
                 val child = children.optJSONObject(index) ?: continue
                 val attrs = child.optJSONObject("attrs")
                 val url = attrs?.optString("url").orEmpty()
-                if (child.optString("type") in setOf("image", "document") && url == contentUri) {
+                if (child.optString("type") in setOf("image", "document") && (url == contentUri || url == legacyUrl)) {
                     children.remove(index)
                 } else {
                     clean(child)
