@@ -12,6 +12,7 @@ hilt = "2.61"
 coroutines = "1.11.0"
 junit = "4.13.2"
 textkit = "1.0.0-rc02"
+biometric = "1.4.0"
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
@@ -35,3 +36,4 @@ kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutine
 hilt-android = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
 junit = { module = "junit:junit", version.ref = "junit" }
 textkit = { module = "io.github.jjrodcast:textkit", version.ref = "textkit" }
+biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
