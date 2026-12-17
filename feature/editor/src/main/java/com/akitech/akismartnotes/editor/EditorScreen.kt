@@ -7,6 +7,7 @@ import org.json.JSONObject
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -37,7 +38,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.snapshotFlow
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
 
 private const val CHECKLIST_TYPE = "akiChecklist"
@@ -200,6 +201,7 @@ fun EditorScreen(
                 onTextAlignClick = editorState::openAlignPicker,
                 onOrderedListClick = editorState::toggleOrderedList,
                 onBulletedListClick = editorState::toggleUnorderedList,
+                onBlockquoteClick = { editorState.applyBlockquote() },
                 onImageClick = { selected -> if (selected) imagePicker.launch(arrayOf("image/*")) },
                 onDocumentClick = { selected -> if (selected) filePicker.launch(arrayOf("*/*")) },
                 onTableClick = { selected -> if (selected) editorState.insertEmbed(EmbedTypes.Table, emptyTableJson(), "Table") },
