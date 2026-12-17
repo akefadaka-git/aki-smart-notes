@@ -1,10 +1,15 @@
 package com.akitech.akismartnotes
 
 import android.os.Bundle
+import android.content.Intent
+import android.content.ActivityNotFoundException
+import android.graphics.BitmapFactory
+import android.widget.Toast
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
@@ -79,8 +84,26 @@ class MainActivity : ComponentActivity() {
                             withContext(Dispatchers.IO) { copyAttachment(note.id, uri) }
                         },
                         onRemoveAttachment = { _, attachment ->
+                            withContext(Dispatchers.IO) { File(filesDir, attachment.relativePath).delete() }
+                        },
+                        onLoadAttachmentImage = { attachment ->
                             withContext(Dispatchers.IO) {
-                                File(filesDir, attachment.relativePath).delete()
+                                if (attachment.mimeType.startsWith("image/")) BitmapFactory.decodeFile(File(filesDir, attachment.relativePath).absolutePath) else null
+                            }
+                        },
+                        onOpenAttachment = { attachment ->
+                            runCatching {
+                                val file = File(filesDir, attachment.relativePath)
+                                require(file.isFile) { "Attachment is missing from this device." }
+                                val uri = FileProvider.getUriForFile(this@MainActivity, applicationContext.packageName + ".fileprovider", file)
+                                val intent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(uri, attachment.mimeType.ifBlank { "*/*" })
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                startActivity(intent)
+                            }.onFailure { error ->
+                                val message = if (error is ActivityNotFoundException) "No app is available to open this file type." else error.message ?: "Unable to open attachment."
+                                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
                             }
                         },
                         onCreateCollection = { name ->

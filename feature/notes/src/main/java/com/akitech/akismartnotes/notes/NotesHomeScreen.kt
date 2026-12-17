@@ -1,6 +1,7 @@
 package com.akitech.akismartnotes.notes
 
 import android.net.Uri
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -65,6 +66,8 @@ fun NotesHomeScreen(
     onDeleteNote: (Note) -> Unit,
     onAddAttachment: suspend (Note, Uri) -> NoteAttachment?,
     onRemoveAttachment: suspend (Note, NoteAttachment) -> Unit,
+    onLoadAttachmentImage: suspend (NoteAttachment) -> Bitmap?,
+    onOpenAttachment: (NoteAttachment) -> Unit,
     onCreateCollection: (String) -> Unit,
     onDeleteCollection: (NoteCollection) -> Unit,
 ) {
@@ -124,6 +127,8 @@ fun NotesHomeScreen(
                 },
                 onAddAttachment = { uri -> onAddAttachment(current, uri) },
                 onRemoveAttachment = { attachment -> onRemoveAttachment(current, attachment) },
+                onLoadImage = onLoadAttachmentImage,
+                onOpenAttachment = onOpenAttachment,
                 onCancel = { editingNote = null },
             )
         } else when (selectedTab) {

@@ -1,12 +1,15 @@
 package com.akitech.akismartnotes.editor
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -16,11 +19,17 @@ import androidx.compose.ui.unit.dp
 import com.akitech.akismartnotes.core.domain.model.NoteAttachment
 
 @Composable
-internal fun MarkdownPreview(body: String, attachments: List<NoteAttachment>, onToggleChecklist: (Int, Boolean) -> Unit) {
+internal fun MarkdownPreview(
+    body: String,
+    attachments: List<NoteAttachment>,
+    loadAttachmentImage: suspend (NoteAttachment) -> Bitmap?,
+    onToggleChecklist: (Int, Boolean) -> Unit,
+) {
     val lines = body.lines()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         var index = 0
         while (index < lines.size) {
+            val lineIndex = index
             val line = lines[index]
             when {
                 line.trim().startsWith("|") -> {
@@ -35,7 +44,8 @@ internal fun MarkdownPreview(body: String, attachments: List<NoteAttachment>, on
                             rows.forEachIndexed { rowIndex, cells ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     cells.forEach { cell ->
-                                        Text(inlineMarkdown(cell), modifier = Modifier.weight(1f), fontWeight = if (rowIndex == 0) FontWeight.Bold else FontWeight.Normal)
+                                        Text(inlineMarkdown(cell), Modifier.weight(1f),
+                                            fontWeight = if (rowIndex == 0) FontWeight.Bold else FontWeight.Normal)
                                     }
                                 }
                                 if (rowIndex < rows.lastIndex) HorizontalDivider()
@@ -46,38 +56,38 @@ internal fun MarkdownPreview(body: String, attachments: List<NoteAttachment>, on
                 }
                 line.trimStart().startsWith("- [ ]") || line.trimStart().startsWith("- [x]", true) -> {
                     val checked = line.trimStart().startsWith("- [x]", true)
-                    val text = line.trimStart().drop(5).trim()
                     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Checkbox(checked = checked, onCheckedChange = { onToggleChecklist(index, it) })
-                        Text(inlineMarkdown(text), modifier = Modifier.weight(1f),
+                        Checkbox(checked, onCheckedChange = { onToggleChecklist(lineIndex, it) })
+                        Text(inlineMarkdown(line.trimStart().drop(5).trim()), Modifier.weight(1f),
                             textDecoration = if (checked) TextDecoration.LineThrough else TextDecoration.None)
                     }
                 }
                 line.startsWith("# ") -> Text(inlineMarkdown(line.drop(2)), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 line.startsWith("## ") -> Text(inlineMarkdown(line.drop(3)), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 line.startsWith("### ") -> Text(inlineMarkdown(line.drop(4)), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                line.startsWith("- ") || line.startsWith("* ") -> Row {
-                    Text("•  ")
-                    Text(inlineMarkdown(line.drop(2)))
-                }
-                line.matches(Regex("\\d+\\. .*")) -> Row {
-                    Text(line.substringBefore(" ") + "  ")
-                    Text(inlineMarkdown(line.substringAfter(" ")))
-                }
+                line.startsWith("- ") || line.startsWith("* ") -> Row { Text("•  "); Text(inlineMarkdown(line.drop(2))) }
+                line.matches(Regex("\\d+\\. .*")) -> Row { Text(line.substringBefore(" ") + "  "); Text(inlineMarkdown(line.substringAfter(" "))) }
                 line.startsWith("![") -> {
                     val id = Regex("attachment:([^)]*)").find(line)?.groupValues?.getOrNull(1)
                     val attachment = attachments.firstOrNull { it.id == id }
-                    Text(attachment?.displayName ?: line, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (attachment != null) {
+                        val bitmap by produceState<Bitmap?>(null, attachment.id) {
+                            value = loadAttachmentImage(attachment)
+                        }
+                        if (bitmap != null) {
+                            Image(bitmap!!.asImageBitmap(), attachment.displayName,
+                                Modifier.fillMaxWidth().heightIn(max = 280.dp), contentScale = ContentScale.Fit)
+                        } else {
+                            Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceVariant) {
+                                Text("Image unavailable · " + attachment.displayName, Modifier.padding(14.dp))
+                            }
+                        }
+                    } else Text(line)
                 }
                 line.isBlank() -> Spacer(Modifier.height(2.dp))
                 else -> Text(inlineMarkdown(line))
             }
             index++
-        }
-        if (attachments.isNotEmpty()) {
-            HorizontalDivider()
-            Text("Attached files", style = MaterialTheme.typography.titleSmall)
-            attachments.forEach { Text("• ${it.displayName}", style = MaterialTheme.typography.bodySmall) }
         }
     }
 }

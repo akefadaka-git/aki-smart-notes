@@ -1,6 +1,7 @@
 package com.akitech.akismartnotes.editor
 
 import android.net.Uri
+import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -32,6 +33,8 @@ fun EditorScreen(
     onSave: (String, String, String?, List<NoteAttachment>) -> Unit,
     onAddAttachment: suspend (Uri) -> NoteAttachment?,
     onRemoveAttachment: suspend (NoteAttachment) -> Unit,
+    onLoadImage: suspend (NoteAttachment) -> Bitmap?,
+    onOpenAttachment: (NoteAttachment) -> Unit,
     onCancel: () -> Unit,
 ) {
     var title by remember(noteId, noteTitle) { mutableStateOf(noteTitle) }
@@ -121,7 +124,7 @@ fun EditorScreen(
         Surface(Modifier.fillMaxWidth().weight(1f), shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
             if (preview) {
-                MarkdownPreview(body = body.text, attachments = attachments, onToggleChecklist = { lineIndex, checked ->
+                MarkdownPreview(body = body.text, attachments = attachments, loadAttachmentImage = onLoadImage, onToggleChecklist = { lineIndex, checked ->
                     val lines = body.text.split("\n").toMutableList()
                     if (lineIndex in lines.indices) {
                         lines[lineIndex] = if (checked) lines[lineIndex].replaceFirst("- [ ]", "- [x]", true)
@@ -161,6 +164,7 @@ fun EditorScreen(
                                 Text(if (attachment.mimeType.startsWith("image/")) "Image · stored offline" else "File · stored offline",
                                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                            TextButton(onClick = { onOpenAttachment(attachment) }) { Text("Open") }
                             TextButton(onClick = {
                                 scope.launch {
                                     onRemoveAttachment(attachment)
