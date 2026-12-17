@@ -64,7 +64,12 @@ fun VaultScreen(
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(isUnlocked) {
-        if (!isUnlocked) editingNote = null
+        if (!isUnlocked) {
+            editingNote = null
+            title = ""
+            body = ""
+            pendingDelete = null
+        }
     }
 
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
