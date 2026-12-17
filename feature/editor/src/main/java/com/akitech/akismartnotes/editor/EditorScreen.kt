@@ -1,201 +1,416 @@
 package com.akitech.akismartnotes.editor
 
-import android.net.Uri
 import android.graphics.Bitmap
+import android.net.Uri
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.akitech.akismartnotes.core.domain.model.NoteAttachment
 import com.akitech.akismartnotes.core.domain.model.NoteCollection
+import com.jjrodcast.textkit.editor.core.parser.EmbedTypes
+import com.jjrodcast.textkit.theme.TextKitTheme
+import com.jjrodcast.textkit.ui.TextKitAlignPopup
+import com.jjrodcast.textkit.ui.TextKitColorsPopup
+import com.jjrodcast.textkit.ui.TextKitEditor
+import com.jjrodcast.textkit.ui.TextKitEmbedPopup
+import com.jjrodcast.textkit.ui.TextKitFormattingBar
+import com.jjrodcast.textkit.ui.TextKitLinkPopup
+import com.jjrodcast.textkit.ui.state.rememberTextKitFormattingBarState
+import com.jjrodcast.textkit.ui.state.rememberTextKitState
+import com.jjrodcast.textkit.ui.utils.TextKitPickerPallete
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.snapshotFlow
 import kotlinx.coroutines.launch
+
+private const val CHECKLIST_TYPE = "akiChecklist"
+
+private data class ChecklistItem(val id: String, val text: String, val checked: Boolean)
+
+private data class EditorSnapshot(
+    val title: String,
+    val markdown: String,
+    val json: String,
+    val collectionId: String?,
+    val attachments: List<NoteAttachment>,
+)
 
 @Composable
 fun EditorScreen(
     noteId: String,
     noteTitle: String,
     noteBody: String,
+    initialDocumentJson: String?,
     initialAttachments: List<NoteAttachment>,
     collections: List<NoteCollection>,
     selectedCollectionId: String?,
-    onAutosave: (String, String, String?, List<NoteAttachment>) -> Unit,
-    onSave: (String, String, String?, List<NoteAttachment>) -> Unit,
+    onAutosave: (String, String, String, String?, List<NoteAttachment>) -> Unit,
+    onSave: (String, String, String, String?, List<NoteAttachment>) -> Unit,
     onAddAttachment: suspend (Uri) -> NoteAttachment?,
+    onAttachmentContentUri: (NoteAttachment) -> String?,
     onRemoveAttachment: suspend (NoteAttachment) -> Unit,
     onLoadImage: suspend (NoteAttachment) -> Bitmap?,
     onOpenAttachment: (NoteAttachment) -> String?,
     onCancel: () -> Unit,
 ) {
-    var title by remember(noteId, noteTitle) { mutableStateOf(noteTitle) }
-    var body by remember(noteId, noteBody) { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(noteBody)) }
-    var collectionId by remember(noteId, selectedCollectionId) { mutableStateOf(selectedCollectionId) }
+    var title by remember(noteId) { mutableStateOf(noteTitle) }
+    var collectionId by remember(noteId) { mutableStateOf(selectedCollectionId) }
     var attachments by remember(noteId) { mutableStateOf(initialAttachments) }
+    var documentSeed by remember(noteId) { mutableStateOf(initialDocumentJson ?: "{}") }
+    var hydrated by remember(noteId) { mutableStateOf(false) }
     var saveState by remember(noteId) { mutableStateOf("Saved on this device") }
-    var hasEdited by remember(noteId) { mutableStateOf(false) }
-    var preview by remember(noteId) { mutableStateOf(false) }
     var attachmentOpenError by remember(noteId) { mutableStateOf<String?>(null) }
+    val editorState = key(noteId, documentSeed) { rememberTextKitState(json = documentSeed) }
+    val toolbarState = rememberTextKitFormattingBarState(colors = TextKitPickerPallete.DefaultPallete)
     val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
 
-    fun appendAttachment(attachment: NoteAttachment) {
-        attachments = attachments + attachment
-        val token = if (attachment.mimeType.startsWith("image/")) "![${attachment.displayName}](attachment:${attachment.id})"
-            else "[${attachment.displayName}](attachment:${attachment.id})"
-        val separator = if (body.text.isNotEmpty() && !body.text.endsWith("\n")) "\n" else ""
-        val updated = body.text + separator + token + "\n"
-        body = androidx.compose.ui.text.input.TextFieldValue(updated, selection = TextRange(updated.length))
-        hasEdited = true
+    LaunchedEffect(noteId, editorState) {
+        if (!hydrated) {
+            if (initialDocumentJson.isNullOrBlank() && noteBody.isNotBlank()) {
+                editorState.importMarkdown(noteBody)
+                documentSeed = editorState.toJson()
+            }
+            hydrated = true
+        }
+    }
+
+    LaunchedEffect(editorState.lastMarks, editorState.lastListItem, editorState.lastEmbedType) {
+        toolbarState.syncFrom(editorState.lastMarks, editorState.lastListItem, editorState.lastEmbedType)
     }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
-        uris.forEach { uri -> scope.launch { onAddAttachment(uri)?.let(::appendAttachment) } }
+        uris.forEach { uri ->
+            scope.launch {
+                onAddAttachment(uri)?.let { attachment ->
+                    attachments = attachments + attachment
+                    val contentUri = onAttachmentContentUri(attachment)
+                    if (contentUri != null && attachment.mimeType.startsWith("image/")) {
+                        val raw = JSONObject()
+                            .put("type", "image")
+                            .put("attrs", JSONObject().put("url", contentUri).put("name", attachment.displayName))
+                            .toString()
+                        editorState.insertEmbed(EmbedTypes.Image, raw, attachment.displayName)
+                    }
+                }
+            }
+        }
     }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
-        uris.forEach { uri -> scope.launch { onAddAttachment(uri)?.let(::appendAttachment) } }
-    }
-
-    LaunchedEffect(title, body.text, collectionId, attachments, hasEdited) {
-        if (hasEdited) {
-            saveState = "Unsaved changes"
-            delay(700)
-            onAutosave(title, body.text, collectionId, attachments)
-            saveState = "Autosaved on this device"
-        }
-    }
-
-    fun updateText(value: String, cursor: Int = value.length) {
-        body = androidx.compose.ui.text.input.TextFieldValue(value, selection = TextRange(cursor.coerceIn(0, value.length)))
-        hasEdited = true
-    }
-    fun wrap(prefix: String, suffix: String = prefix) {
-        val result = MarkdownEditorActions.wrapSelection(body.text, body.selection.start, body.selection.end, prefix, suffix)
-        body = androidx.compose.ui.text.input.TextFieldValue(result.text, selection = TextRange(result.selectionStart, result.selectionEnd))
-        hasEdited = true
-    }
-    fun prefixLine(prefix: String) {
-        val result = MarkdownEditorActions.prefixCurrentLine(body.text, body.selection.start, prefix)
-        body = androidx.compose.ui.text.input.TextFieldValue(result.text, selection = TextRange(result.selectionStart, result.selectionEnd))
-        hasEdited = true
-    }
-
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = onCancel) { Text("Close") }
-            Button(onClick = { onSave(title, body.text, collectionId, attachments) },
-                enabled = title.isNotBlank() || body.text.isNotBlank() || attachments.isNotEmpty()) { Text("Done") }
-        }
-        Text("NOTE EDITOR", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(title, { title = it; hasEdited = true }, Modifier.fillMaxWidth(),
-            textStyle = MaterialTheme.typography.headlineSmall, placeholder = { Text("Note title") }, singleLine = true)
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("FORMATTING", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            SingleChoiceSegmentedButtonRow {
-                SegmentedButton(selected = !preview, onClick = { preview = false }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Edit") }
-                SegmentedButton(selected = preview, onClick = { preview = true }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Preview") }
-            }
-        }
-        if (!preview) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                TextButton(onClick = { wrap("**") }) { Text("Bold", fontWeight = FontWeight.Bold) }
-                TextButton(onClick = { wrap("_") }) { Text("Italic") }
-                TextButton(onClick = { wrap("~~") }) { Text("Strike") }
-                TextButton(onClick = { prefixLine("# ") }) { Text("H1") }
-                TextButton(onClick = { prefixLine("## ") }) { Text("H2") }
-                TextButton(onClick = { prefixLine("- ") }) { Text("Bullet") }
-                TextButton(onClick = { prefixLine("1. ") }) { Text("Number") }
-                TextButton(onClick = { prefixLine("- [ ] ") }) { Text("Checklist") }
-                TextButton(onClick = {
-                    val result = MarkdownEditorActions.insertTable(body.text, body.selection.start)
-                    updateText(result.text, result.selectionStart)
-                }) { Text("Table") }
-            }
-        }
-        Surface(Modifier.fillMaxWidth().weight(1f), shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-            if (preview) {
-                MarkdownPreview(body = body.text, attachments = attachments, loadAttachmentImage = onLoadImage, onToggleChecklist = { lineIndex, checked ->
-                    val lines = body.text.split("\n").toMutableList()
-                    if (lineIndex in lines.indices) {
-                        lines[lineIndex] = if (checked) lines[lineIndex].replaceFirst("- [ ]", "- [x]", true)
-                            else lines[lineIndex].replaceFirst("- [x]", "- [ ]", true)
-                        updateText(lines.joinToString("\n"))
+        uris.forEach { uri ->
+            scope.launch {
+                onAddAttachment(uri)?.let { attachment ->
+                    attachments = attachments + attachment
+                    val contentUri = onAttachmentContentUri(attachment)
+                    if (contentUri != null) {
+                        val raw = JSONObject()
+                            .put("type", "document")
+                            .put("attrs", JSONObject().put("url", contentUri).put("name", attachment.displayName))
+                            .toString()
+                        editorState.insertEmbed(EmbedTypes.Document, raw, attachment.displayName)
                     }
-                })
-            } else {
-                BasicTextField(value = body, onValueChange = { body = it; hasEdited = true },
-                    modifier = Modifier.fillMaxSize().padding(14.dp),
-                    textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = MaterialTheme.typography.bodyLarge.fontSize,
-                        lineHeight = MaterialTheme.typography.bodyLarge.lineHeight),
-                    decorationBox = { inner ->
-                        Column {
-                            if (body.text.isEmpty()) Text("Start writing… Use the toolbar, then Preview to see formatting.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            inner()
-                        }
+                }
+            }
+        }
+    }
+
+    val currentJson = editorState.toJson()
+    LaunchedEffect(noteId, editorState) {
+        var previous = EditorSnapshot(
+            title = title,
+            markdown = editorState.toMarkdown(),
+            json = currentJson,
+            collectionId = collectionId,
+            attachments = attachments,
+        )
+        snapshotFlow {
+            editorState.textFieldValue.text
+            editorState.lastMarks
+            editorState.lastListItem
+            editorState.activeEmbed
+            EditorSnapshot(
+                title = title,
+                markdown = editorState.toMarkdown(),
+                json = editorState.toJson(),
+                collectionId = collectionId,
+                attachments = attachments,
+            )
+        }.distinctUntilChanged().debounce(700).collect { snapshot ->
+            if (hydrated && snapshot != previous) {
+                previous = snapshot
+                saveState = "Saving…"
+                onAutosave(snapshot.title, snapshot.markdown, snapshot.json, snapshot.collectionId, snapshot.attachments)
+                saveState = "Autosaved on this device"
+            }
+        }
+    }
+
+    TextKitTheme(darkTheme = isSystemInDarkTheme()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onCancel) { Text("Close") }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("AKI SMART NOTES", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    Text(saveState, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Button(
+                    onClick = {
+                        onSave(title, editorState.toMarkdown(), editorState.toJson(), collectionId, attachments)
+                    },
+                    enabled = title.isNotBlank() || editorState.textFieldValue.text.isNotBlank() || attachments.isNotEmpty(),
+                ) { Text("Done") }
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                modifier = Modifier.fillMaxWidth(),
+                textStyle = MaterialTheme.typography.headlineSmall,
+                placeholder = { Text("Note title") },
+                singleLine = true,
+                shape = MaterialTheme.shapes.large,
+            )
+            Spacer(Modifier.height(8.dp))
+            TextKitFormattingBar(
+                barState = toolbarState,
+                onBoldClick = editorState::applyBold,
+                onItalicClick = editorState::applyItalic,
+                onUnderlineClick = editorState::applyUnderline,
+                onStrikeThroughClick = editorState::applyStrikeThrough,
+                onHighlightClick = editorState::applyHighlight,
+                onLinkClick = { editorState.applyLink() },
+                onTextAndColorClick = editorState::openColorPicker,
+                onTextAlignClick = editorState::openAlignPicker,
+                onOrderedListClick = editorState::toggleOrderedList,
+                onBulletedListClick = editorState::toggleUnorderedList,
+                onImageClick = { selected -> if (selected) imagePicker.launch(arrayOf("image/*")) },
+                onDocumentClick = { selected -> if (selected) filePicker.launch(arrayOf("*/*")) },
+                onTableClick = { selected -> if (selected) editorState.insertEmbed(EmbedTypes.Table, emptyTableJson(), "Table") },
+                onUndoClick = { editorState.undo() },
+                onRedoClick = { editorState.redo() },
+                canUndo = editorState.canUndo,
+                canRedo = editorState.canRedo,
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TextButton(onClick = { editorState.applyHeading(1) }) { Text("H1") }
+                TextButton(onClick = { editorState.applyHeading(2) }) { Text("H2") }
+                TextButton(onClick = { editorState.insertEmbed(CHECKLIST_TYPE, emptyChecklistJson(), "Checklist") }) { Text("Checklist") }
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surface,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Box(Modifier.fillMaxSize().padding(8.dp)) {
+                    TextKitEditor(state = editorState, modifier = Modifier.fillMaxSize(), onUrlClicked = { url, _, _ ->
+                        runCatching { uriHandler.openUri(url) }
                     })
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("ATTACHMENTS", style = MaterialTheme.typography.labelLarge)
-            Row {
-                TextButton(onClick = { imagePicker.launch(arrayOf("image/*")) }) { Text("＋ Image") }
-                TextButton(onClick = { filePicker.launch(arrayOf("*/*")) }) { Text("＋ File") }
-            }
-        }
-        if (attachments.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                attachments.forEach { attachment ->
-                    Card(Modifier.fillMaxWidth()) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column(Modifier.weight(1f)) {
-                                Text(attachment.displayName, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                                Text(if (attachment.mimeType.startsWith("image/")) "Image · stored offline" else "File · stored offline",
-                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            TextButton(onClick = { attachmentOpenError = onOpenAttachment(attachment) }) { Text("Open") }
-                            TextButton(onClick = {
-                                scope.launch {
-                                    onRemoveAttachment(attachment)
-                                    attachments = attachments.filterNot { it.id == attachment.id }
-                                    val token = Regex("!?\\[[^]]*]\\(attachment:${Regex.escape(attachment.id)}\\)")
-                                    updateText(token.replace(body.text, "").replace(Regex("\\n{3,}"), "\n\n").trimEnd())
+                    if (editorState.activeEmbed?.embedType == CHECKLIST_TYPE) {
+                        ChecklistEditorDialog(state = editorState)
+                    } else {
+                        TextKitEmbedPopup(
+                            state = editorState,
+                            onOpenDocument = { url ->
+                                val attachment = attachments.firstOrNull { onAttachmentContentUri(it) == url }
+                                if (attachment != null) {
+                                    attachmentOpenError = onOpenAttachment(attachment)
+                                } else {
+                                    runCatching { uriHandler.openUri(url) }
+                                        .onFailure { attachmentOpenError = "Unable to open this embedded file." }
                                 }
-                            }) { Text("Remove") }
+                            },
+                        )
+                    }
+                    TextKitLinkPopup(state = editorState)
+                    TextKitColorsPopup(state = editorState, colors = toolbarState.colors)
+                    TextKitAlignPopup(state = editorState)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("ATTACHMENTS", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Text("${attachments.size} stored offline", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (attachments.isNotEmpty()) {
+                Column(
+                    Modifier.heightIn(max = 132.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    attachments.forEach { attachment ->
+                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (attachment.mimeType.startsWith("image/")) {
+                                    val bitmap by produceState<Bitmap?>(null, attachment.id) { value = onLoadImage(attachment) }
+                                    if (bitmap != null) {
+                                        Image(bitmap!!.asImageBitmap(), attachment.displayName, Modifier.size(42.dp), contentScale = ContentScale.Crop)
+                                    } else {
+                                        Surface(Modifier.size(42.dp), color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {}
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(attachment.displayName, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                                    Text(if (attachment.mimeType.startsWith("image/")) "Image · local" else "File · local",
+                                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                TextButton(onClick = { attachmentOpenError = onOpenAttachment(attachment) }) { Text("Open") }
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        val uri = onAttachmentContentUri(attachment)
+                                        val cleaned = removeAttachmentEmbedJson(editorState.toJson(), uri)
+                                        if (cleaned != editorState.toJson()) documentSeed = cleaned
+                                        onRemoveAttachment(attachment)
+                                        attachments = attachments.filterNot { it.id == attachment.id }
+                                    }
+                                }) { Text("Remove") }
+                            }
                         }
                     }
                 }
             }
-        }
-        attachmentOpenError?.let { message ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text(message, Modifier.weight(1f), color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { attachmentOpenError = null }) { Text("Dismiss") }
+            attachmentOpenError?.let { message ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(message, Modifier.weight(1f), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { attachmentOpenError = null }) { Text("Dismiss") }
+                }
             }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text("Collection", style = MaterialTheme.typography.titleSmall)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(onClick = { collectionId = null; hasEdited = true }) { Text(if (collectionId == null) "✓ None" else "None") }
-            collections.forEach { collection ->
-                TextButton(onClick = { collectionId = collection.id; hasEdited = true }) {
-                    Text(if (collectionId == collection.id) "✓ ${collection.name}" else collection.name)
+            Spacer(Modifier.height(4.dp))
+            Text("COLLECTION", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                FilterChip(selected = collectionId == null, onClick = { collectionId = null }, label = { Text("None") })
+                collections.forEach { collection ->
+                    FilterChip(selected = collectionId == collection.id, onClick = { collectionId = collection.id }, label = { Text(collection.name) })
                 }
             }
         }
-        Text(saveState, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+@Composable
+private fun ChecklistEditorDialog(state: com.jjrodcast.textkit.ui.state.TextKitState) {
+    val embed = state.activeEmbed ?: return
+    var items by remember(embed.range) { mutableStateOf(readChecklist(embed.rawJson)) }
+
+    fun commit(updated: List<ChecklistItem>) {
+        items = updated
+        state.updateActiveEmbed(serializeChecklist(updated))
+    }
+
+    AlertDialog(
+        onDismissRequest = { state.dismissEmbedPopup() },
+        title = { Text("Checklist") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items.forEachIndexed { index, item ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(item.checked, onCheckedChange = { checked ->
+                            commit(items.toMutableList().also { it[index] = item.copy(checked = checked) })
+                        })
+                        OutlinedTextField(
+                            value = item.text,
+                            onValueChange = { text ->
+                                commit(items.toMutableList().also { it[index] = item.copy(text = text) })
+                            },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            placeholder = { Text("Task") },
+                        )
+                        TextButton(onClick = { commit(items.filterIndexed { itemIndex, _ -> itemIndex != index }) }) { Text("×") }
+                    }
+                }
+                TextButton(onClick = { commit(items + ChecklistItem(java.util.UUID.randomUUID().toString(), "", false)) }) {
+                    Text("+ Add task")
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { state.dismissEmbedPopup() }) { Text("Done") } },
+        dismissButton = { TextButton(onClick = { state.removeActiveEmbed() }) { Text("Remove checklist") } },
+    )
+}
+
+private fun emptyTableJson(): String {
+    fun cell(type: String, text: String) = JSONObject()
+        .put("type", type)
+        .put("attrs", JSONObject().put("colspan", 1).put("rowspan", 1).put("colwidth", JSONObject.NULL))
+        .put("content", JSONArray().put(JSONObject().put("type", "paragraph")
+            .put("content", JSONArray().put(JSONObject().put("type", "text").put("text", text)))))
+    val header = JSONObject().put("type", "tableRow").put("content", JSONArray()
+        .put(cell("tableHeader", "Column 1")).put(cell("tableHeader", "Column 2")))
+    val row = JSONObject().put("type", "tableRow").put("content", JSONArray()
+        .put(cell("tableCell", "")).put(cell("tableCell", "")))
+    return JSONObject().put("type", "table").put("content", JSONArray().put(header).put(row)).toString()
+}
+
+private fun emptyChecklistJson(): String = serializeChecklist(listOf(
+    ChecklistItem(java.util.UUID.randomUUID().toString(), "First task", false),
+))
+
+private fun readChecklist(rawJson: String): List<ChecklistItem> = runCatching {
+    val array = JSONObject(rawJson).optJSONArray("items") ?: JSONArray()
+    (0 until array.length()).mapNotNull { index ->
+        array.optJSONObject(index)?.let {
+            ChecklistItem(
+                id = it.optString("id", java.util.UUID.randomUUID().toString()),
+                text = it.optString("text"),
+                checked = it.optBoolean("checked"),
+            )
+        }
+    }
+}.getOrDefault(emptyList())
+
+private fun serializeChecklist(items: List<ChecklistItem>): String {
+    val array = JSONArray()
+    items.forEach { item ->
+        array.put(JSONObject().put("id", item.id).put("text", item.text).put("checked", item.checked))
+    }
+    return JSONObject().put("type", CHECKLIST_TYPE).put("items", array).toString()
+}
+
+private fun removeAttachmentEmbedJson(rawJson: String, contentUri: String?): String {
+    if (contentUri.isNullOrBlank()) return rawJson
+    return runCatching {
+        val root = JSONObject(rawJson)
+        fun clean(node: JSONObject) {
+            val children = node.optJSONArray("content") ?: return
+            for (index in children.length() - 1 downTo 0) {
+                val child = children.optJSONObject(index) ?: continue
+                val attrs = child.optJSONObject("attrs")
+                val url = attrs?.optString("url").orEmpty()
+                if (child.optString("type") in setOf("image", "document") && url == contentUri) {
+                    children.remove(index)
+                } else {
+                    clean(child)
+                }
+            }
+        }
+        clean(root)
+        root.toString()
+    }.getOrDefault(rawJson)
 }
