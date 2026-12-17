@@ -95,12 +95,12 @@ class VaultStorage(context: Context, private val crypto: VaultCryptoManager) {
         check(crypto.isUnlocked)
         requireSafeId(note.id)
         requireSafeId(attachmentId)
-        File(attachments, "${note.id}_${attachmentId}.vault").delete()
         val updated = note.copy(
             attachments = note.attachments.filterNot { it.id == attachmentId },
             updatedAt = System.currentTimeMillis(),
         )
         saveNote(updated)
+        File(attachments, "${note.id}_${attachmentId}.vault").delete()
         return updated
     }
 
