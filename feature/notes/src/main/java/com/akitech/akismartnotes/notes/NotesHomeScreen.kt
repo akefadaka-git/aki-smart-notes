@@ -39,6 +39,8 @@ import com.akitech.akismartnotes.core.domain.model.NoteCollection
 import com.akitech.akismartnotes.core.domain.model.NoteAttachment
 import com.akitech.akismartnotes.core.domain.model.NoteLifecycle
 import com.akitech.akismartnotes.editor.EditorScreen
+import com.akitech.akismartnotes.designsystem.AkiPageHeader
+import com.akitech.akismartnotes.designsystem.AkiSectionCard
 import com.akitech.akismartnotes.settings.SettingsScreen
 import java.text.DateFormat
 import java.time.Instant
@@ -217,7 +219,7 @@ private fun NotesContent(
     }
     Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 22.dp)) {
         Spacer(Modifier.height(24.dp))
-        Text("Notes", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+        AkiPageHeader(title = "Notes", subtitle = "Capture, organize and revisit your ideas.")
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NoteView.entries.forEach { view ->
@@ -326,11 +328,11 @@ private fun CollectionsContent(
     var showCreateDialog by remember { mutableStateOf(false) }
     var collectionName by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(padding).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Collections", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-            Button(onClick = { collectionName = ""; showCreateDialog = true }) { Text("New") }
-        }
-        Text("Create your own spaces and assign notes while editing.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AkiPageHeader(
+            title = "Collections",
+            subtitle = "Create focused spaces and assign notes while editing.",
+            trailing = { Button(onClick = { collectionName = ""; showCreateDialog = true }) { Text("New") } },
+        )
         if (collections.isEmpty()) {
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Text("No custom collections yet. Create one to organize your notes.", Modifier.padding(18.dp))
