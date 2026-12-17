@@ -1,5 +1,7 @@
 package com.akitech.akismartnotes.notes
 
+import android.net.Uri
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.akitech.akismartnotes.core.domain.model.Note
 import com.akitech.akismartnotes.core.domain.model.NoteCollection
+import com.akitech.akismartnotes.core.domain.model.NoteAttachment
 import com.akitech.akismartnotes.core.domain.model.NoteLifecycle
 import com.akitech.akismartnotes.editor.EditorScreen
 import com.akitech.akismartnotes.settings.SettingsScreen
@@ -61,6 +64,10 @@ fun NotesHomeScreen(
     collections: List<NoteCollection>,
     onSaveNote: (Note) -> Unit,
     onDeleteNote: (Note) -> Unit,
+    onAddAttachment: suspend (Note, Uri) -> NoteAttachment?,
+    onRemoveAttachment: suspend (Note, NoteAttachment) -> Unit,
+    onLoadAttachmentImage: suspend (NoteAttachment) -> Bitmap?,
+    onOpenAttachment: (NoteAttachment) -> String?,
     onCreateCollection: (String) -> Unit,
     onDeleteCollection: (NoteCollection) -> Unit,
 ) {
@@ -93,27 +100,35 @@ fun NotesHomeScreen(
         val current = editingNote
         if (current != null) {
             EditorScreen(
+                noteId = current.id,
                 noteTitle = current.title,
                 noteBody = current.content,
+                initialAttachments = current.attachments,
                 collections = collections,
                 selectedCollectionId = current.categoryId,
-                onAutosave = { title, body, collectionId ->
+                onAutosave = { title, body, collectionId, attachments ->
                     onSaveNote(current.copy(
                         title = title.trim(),
                         content = body,
                         categoryId = collectionId,
+                        attachments = attachments,
                         updatedAt = Instant.now(),
                     ))
                 },
-                onSave = { title, body, collectionId ->
+                onSave = { title, body, collectionId, attachments ->
                     onSaveNote(current.copy(
                         title = title.trim(),
                         content = body,
                         categoryId = collectionId,
+                        attachments = attachments,
                         updatedAt = Instant.now(),
                     ))
                     editingNote = null
                 },
+                onAddAttachment = { uri -> onAddAttachment(current, uri) },
+                onRemoveAttachment = { attachment -> onRemoveAttachment(current, attachment) },
+                onLoadImage = onLoadAttachmentImage,
+                onOpenAttachment = onOpenAttachment,
                 onCancel = { editingNote = null },
             )
         } else when (selectedTab) {

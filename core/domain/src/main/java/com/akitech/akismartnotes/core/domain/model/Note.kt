@@ -21,4 +21,5 @@ data class Note(
     val isArchived: Boolean = false,
     val isDeleted: Boolean = false,
     val syncVersion: Long = 0L,
+    val attachments: List<NoteAttachment> = emptyList(),
 )
