@@ -41,7 +41,7 @@ fun SettingsScreen(contentPadding: PaddingValues = PaddingValues(0.dp)) {
         }
         AkiSectionCard(title = "Privacy & security", subtitle = "Private content remains local unless you explicitly choose otherwise.") {
             AkiSettingRow("Local storage", "Notes and attachments are stored on this device.", "On-device")
-            AkiSettingRow("Secure Vault", "Encrypted vault storage and biometric/device authentication are being implemented. Vault protection is not enabled yet.", "In progress")
+            AkiSettingRow("Secure Vault", "Separate notes and attachments use AES-GCM encryption with an Android Keystore-wrapped data key and strong biometric/device authentication. Key-invalidation recovery is not yet available.", "Vault tab")
             AkiSettingRow("Cloud AI", "No note or attachment is sent to a cloud AI service automatically.", "Off")
             AkiSettingRow("Cloud sync", "No cloud synchronization is connected in this build.", "Not connected")
         }
