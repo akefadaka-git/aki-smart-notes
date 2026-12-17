@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
             applicationContext,
             NotesDatabase::class.java,
             "aki-smart-notes.db",
-        ).addMigrations(NotesDatabase.MIGRATION_1_2, NotesDatabase.MIGRATION_2_3, NotesDatabase.MIGRATION_3_4).build()
+        ).addMigrations(NotesDatabase.MIGRATION_1_2, NotesDatabase.MIGRATION_2_3, NotesDatabase.MIGRATION_3_4, NotesDatabase.MIGRATION_4_5).build()
         val noteDao = database.noteDao()
         val collectionDao = database.collectionDao()
         var notes by mutableStateOf(emptyList<Note>())
@@ -81,6 +81,16 @@ class MainActivity : ComponentActivity() {
                         },
                         onAddAttachment = { note, uri ->
                             withContext(Dispatchers.IO) { copyAttachment(note.id, uri) }
+                        },
+                        onAttachmentContentUri = { attachment ->
+                            runCatching {
+                                val file = File(filesDir, attachment.relativePath).canonicalFile
+                                FileProvider.getUriForFile(
+                                    this@MainActivity,
+                                    applicationContext.packageName + ".fileprovider",
+                                    file,
+                                ).toString()
+                            }.getOrNull()
                         },
                         onRemoveAttachment = { _, attachment ->
                             withContext(Dispatchers.IO) { File(filesDir, attachment.relativePath).delete() }
@@ -165,6 +175,7 @@ private fun NoteEntity.toDomain() = Note(
     isArchived = isArchived,
     isDeleted = isDeleted,
     attachments = attachmentsJson.toAttachments(),
+    richDocumentJson = richDocumentJson,
 )
 
 private fun Note.toEntity() = NoteEntity(
@@ -177,6 +188,7 @@ private fun Note.toEntity() = NoteEntity(
     isArchived = isArchived,
     isDeleted = isDeleted,
     attachmentsJson = attachments.toAttachmentsJson(),
+    richDocumentJson = richDocumentJson,
 )
 
 private fun CollectionEntity.toDomain() = NoteCollection(
