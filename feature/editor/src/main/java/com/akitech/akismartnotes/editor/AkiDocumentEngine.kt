@@ -209,7 +209,7 @@ class AkiDocumentEngine(initial: AkiEditorSnapshot) {
             is AkiTaskBlock -> block.copy(formatting = block.formatting + range)
             is AkiEmbedBlock -> block
         }
-        snapshot.copy(document = AkiDocument(blocks))
+        AkiEditorSnapshot(AkiDocument(blocks), snapshot.caret)
     }
 
     fun undo(): Boolean {
