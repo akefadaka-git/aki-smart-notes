@@ -88,6 +88,21 @@ class TaskListEditorEngineTest {
         assertTrue(reopened.tasks.checklistMode)
     }
 
+    @Test fun autosavePayloadChangesWhenCheckboxIsToggledAndReopensChecked() {
+        val inserted = TaskListEditorEngine.insert(TaskListDocument())
+        val taskId = inserted.focusTaskId!!
+        val uncheckedPayload = EditorDocumentCodec.encode(
+            EditorDocumentEnvelope("{\"type\":\"doc\",\"content\":[]}", inserted.document),
+        )
+        val checkedDocument = TaskListEditorEngine.toggle(inserted.document, taskId)
+        val checkedPayload = EditorDocumentCodec.encode(
+            EditorDocumentEnvelope("{\"type\":\"doc\",\"content\":[]}", checkedDocument),
+        )
+
+        assertNotEquals(uncheckedPayload, checkedPayload)
+        assertTrue(EditorDocumentCodec.decode(checkedPayload).tasks.items.single().checked)
+    }
+
     @Test fun legacyTextKitJsonRemainsReadable() {
         val legacy = "{\"type\":\"doc\",\"content\":[]}"
         assertEquals(legacy, EditorDocumentCodec.decode(legacy).richTextJson)
