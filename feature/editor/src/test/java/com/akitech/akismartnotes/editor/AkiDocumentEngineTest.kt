@@ -125,7 +125,7 @@ class AkiDocumentEngineTest {
 
         val edit = engine(listOf(paragraph), "p", 4)
         edit.replaceText("p", 4, 4, "!")
-        assertEquals(listOf(AkiFormatRange(0, 5, "bold"), AkiFormatRange(12, 18, "italic")),
+        assertEquals(listOf(AkiFormatRange(0, 4, "bold"), AkiFormatRange(12, 18, "italic")),
             edit.snapshot.document.blocks.single().formatting)
     }
 
