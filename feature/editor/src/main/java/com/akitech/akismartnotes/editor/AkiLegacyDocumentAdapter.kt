@@ -23,7 +23,7 @@ object AkiLegacyDocumentAdapter {
                     checked = item.checked,
                     formatting = item.formatting.map {
                         AkiFormatRange(it.start, it.end, it.kind)
-                    }.filter { it.end <= item.text.length },
+                    }.filter { it.start >= 0 && it.end <= item.text.length },
                 )
             } else {
                 blocks += AkiParagraphBlock(
@@ -31,7 +31,7 @@ object AkiLegacyDocumentAdapter {
                     text = item.text,
                     formatting = item.formatting.map {
                         AkiFormatRange(it.start, it.end, it.kind)
-                    }.filter { it.end <= item.text.length },
+                    }.filter { it.start >= 0 && it.end <= item.text.length },
                 )
             }
         }
