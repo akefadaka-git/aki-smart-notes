@@ -20,14 +20,14 @@ object AkiLegacyDocumentAdapter {
                 .filter { it.start >= 0 && it.end <= item.text.length }
             if (item.isChecklistItem) {
                 blocks += AkiTaskBlock(
-                    id = stableId("task", item.id),
+                    id = item.id.ifBlank { stableId("task", item.text) },
                     text = item.text,
                     checked = item.checked,
                     formatting = ranges,
                 )
             } else {
                 blocks += AkiParagraphBlock(
-                    id = stableId("task-paragraph", item.id),
+                    id = item.id.ifBlank { stableId("task-paragraph", item.text) },
                     text = item.text,
                     formatting = ranges,
                 )
