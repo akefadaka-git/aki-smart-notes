@@ -24,4 +24,5 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.textkit)
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20250517")
 }
