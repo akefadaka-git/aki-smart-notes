@@ -205,6 +205,18 @@ private fun HomeContent(
     onCreateNote: () -> Unit,
     padding: PaddingValues,
 ) {
+    val activityEntries = remember(notes) {
+        val today = LocalDate.now()
+        (6 downTo 0).map { offset ->
+            val day = today.minusDays(offset.toLong())
+            AkiChartEntry(
+                label = day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                value = notes.count { note ->
+                    note.updatedAt.atZone(ZoneId.systemDefault()).toLocalDate() == day
+                }.toFloat(),
+            )
+        }
+    }
     Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 22.dp)) {
         Spacer(Modifier.height(24.dp))
         Text("AKI SMART NOTES", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
