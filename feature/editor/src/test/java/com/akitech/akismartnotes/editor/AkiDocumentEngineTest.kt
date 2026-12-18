@@ -158,4 +158,15 @@ class AkiDocumentEngineTest {
 
         assertEquals(original, AkiDocumentCodec.decode(AkiDocumentCodec.encode(original)))
     }
+    @Test fun formattingMutationIsUndoableAndRedoable() {
+        val paragraph = AkiParagraphBlock(id = "p", text = "AKI notes")
+        val editor = engine(listOf(paragraph), "p", 4)
+
+        val formatted = editor.applyFormat("p", 0, 3, "bold")
+        assertEquals(listOf(AkiFormatRange(0, 3, "bold")), formatted.snapshot.document.blocks.single().formatting)
+        assertTrue(editor.undo())
+        assertTrue((editor.snapshot.document.blocks.single() as AkiParagraphBlock).formatting.isEmpty())
+        assertTrue(editor.redo())
+        assertEquals(listOf(AkiFormatRange(0, 3, "bold")), editor.snapshot.document.blocks.single().formatting)
+    }
 }
