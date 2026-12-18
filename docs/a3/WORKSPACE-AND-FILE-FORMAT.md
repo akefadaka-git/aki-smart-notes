@@ -12,11 +12,27 @@ The editor is a six-region workspace composed from reusable UI components:
 1. **Title bar** — navigation, editable document title, document type, save/sync indicator, overflow actions.
 2. **Menu bar** — File, Edit, View, Insert, Format, Tools, Help command groups. On narrow phones these become a compact menu/overflow surface; commands remain discoverable and accessible.
 3. **Toolbar** — context-sensitive formatting and insertion actions; reflects the current selection/caret state and enabled undo/redo state.
-4. **Working space** — the single continuous structured document surface. Paragraphs, headings, lists, interactive checklist items, tables, images and attachment references retain their document order and cursor semantics.
+4. **Working space** — a Microsoft Word-style paged document editor, not a plain multiline notes field. It presents a centered editable page/canvas on a neutral workspace, with readable page margins, paper-like surface, document typography and continuous editing. Paragraphs, headings, lists, interactive checklist items, tables, images and attachment references retain their document order and cursor semantics. On phones, the page scales to the available width with sensible margins; on tablets/wider screens it remains a page within a surrounding workspace.
 5. **Status bar** — derived document diagnostics such as word/character count, selection/cursor position, page estimate where meaningful, zoom and local-save/sync state. Do not show fabricated pagination for reflowable content.
 6. **Footer** — consistent app-level navigation/shortcuts, not a second editor command system. It must not consume excessive space while typing; collapse or hide on compact layouts/IME visibility.
 
 The editor shell must be responsive, keyboard/IME aware, accessible, bilingual (English/Amharic), and compatible with light/dark themes. Each region is a reusable Compose component with explicit state and callbacks. Components do not own independent copies of document content.
+
+
+## 1.1 Microsoft Word-style working-space behavior
+
+The working space must deliver familiar word-processor behavior while retaining AKI's mobile-first usability. This is a functional interaction model, not merely a visual imitation.
+
+- **Page canvas:** render an editable paper-like page centered on a subtle workspace background. Use consistent page padding, readable line length, paragraph spacing and document typography. Support a continuous vertical document flow; page boundaries may be shown when meaningful, but do not force artificial pagination into the live editing model.
+- **Direct editing:** tapping anywhere in text places the caret at that position; selection handles, long-press selection, copy/cut/paste, select-all, text insertion and IME composition behave as expected in a native editor. Typing continues at the active caret, not in a separate input field.
+- **Ribbon-like controls:** the menu and toolbar provide familiar File, Home/Format, Insert, Layout/View and Tools command groups. On phones, use compact horizontally scrollable or overflow menus; on tablets, expose broader grouped controls. Avoid a desktop-only ribbon that crowds the phone screen.
+- **Formatting:** support font family where available, font size, bold, italic, underline, text/highlight color, paragraph alignment, indentation, line spacing, headings/styles, bullets and numbered lists. Controls reflect the current selection or caret formatting and apply to the selection or subsequent typing as appropriate.
+- **Insert at caret:** tables, interactive checklists, images, links, quotes and attachments are inserted at the active selection/caret in the same ordered document. No detached checklist panel, separate task editor, or insertion-at-top behavior.
+- **Document navigation:** support undo/redo, find/search, replace where practical, selection-aware context actions, and a clear document title. Zoom changes the page presentation without changing document content or stored font sizes.
+- **Responsive editing:** preserve cursor visibility and selection when the IME opens; keep the active paragraph in view; adapt page width and margins to screen size; allow footer collapse while typing. Accessibility semantics and English/Amharic typography and input must work throughout.
+- **No false parity claims:** advanced desktop Word features such as full track-changes, macros, floating-object layout or exact Word pagination are not implied unless separately implemented and tested.
+
+Acceptance must verify real editing behavior on a physical phone, including cursor placement in the middle of existing text, selection formatting, mixed paragraphs and checklist/table/image insertion between existing paragraphs, undo/redo, rotation/window resizing where supported, and keyboard visibility.
 
 ## 2. State and command architecture
 
