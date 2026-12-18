@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,7 +45,7 @@ fun AkiDocumentEditor(
 ) {
     val engine = remember(initialSnapshot) { AkiDocumentEngine(initialSnapshot) }
     var revision by remember(engine) { mutableIntStateOf(0) }
-    val snapshot = engine.snapshot
+    val snapshot = engine.snapshot.also { revision }
 
     LaunchedEffect(snapshot) {
         delay(700)
