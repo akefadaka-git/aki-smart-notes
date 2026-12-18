@@ -135,6 +135,9 @@ fun EditorScreen(
             attachments = attachments,
         )
         snapshotFlow {
+            // Task rows use a separate Compose state model from TextKit. Reading it here
+            // makes checkbox/text edits participate in the same debounced autosave stream.
+            taskDocument
             editorState.textFieldValue.text
             editorState.lastMarks
             editorState.lastListItem
