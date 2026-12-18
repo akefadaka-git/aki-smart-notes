@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
                     is AuthenticationResult.Error -> {
                         pendingVaultAction = null
                         lockVaultNow()
-                        vaultError = result.errString
+                        vaultError = result.errString.toString()
                     }
                     is AuthenticationResult.CustomFallbackSelected -> {
                         pendingVaultAction = null
