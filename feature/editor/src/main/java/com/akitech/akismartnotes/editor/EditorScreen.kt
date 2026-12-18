@@ -115,7 +115,7 @@ fun EditorScreen(
                     if (contentUri != null) {
                         val raw = JSONObject()
                             .put("type", "document")
-                            .put("attrs", JSONObject().put("url", contentUri).put("name", attachment.displayName))
+                            .put("attrs", JSONObject().put("url", contentUri).put("name", attachment.displayName).put("attachmentId", attachment.id).put("mimeType", attachment.mimeType))
                             .toString()
                         editorState.insertEmbed(DOCUMENT_EMBED_TYPE, raw, attachment.displayName)
                     }
@@ -352,7 +352,7 @@ private fun removeAttachmentEmbedJson(rawJson: String, contentUri: String?, atta
                 val child = children.optJSONObject(index) ?: continue
                 val attrs = child.optJSONObject("attrs")
                 val url = attrs?.optString("url").orEmpty()
-                if (child.optString("type") in setOf("image", "document") && (url == contentUri || url == legacyUrl)) {
+                if (child.optString("type") in setOf("image", "document") && (url == contentUri || url == legacyUrl || attrs?.optString("attachmentId") == attachmentId)) {
                     children.remove(index)
                 } else {
                     clean(child)
