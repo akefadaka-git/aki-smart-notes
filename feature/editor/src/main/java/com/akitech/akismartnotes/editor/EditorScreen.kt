@@ -40,20 +40,9 @@ import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
 
-private const val CHECKLIST_TYPE = "akiChecklist"
 private const val IMAGE_EMBED_TYPE = "image"
 private const val DOCUMENT_EMBED_TYPE = "document"
 private const val TABLE_EMBED_TYPE = "table"
-
-private data class ChecklistItem(val id: String, val text: String, val checked: Boolean)
-
-private data class EditorSnapshot(
-    val title: String,
-    val markdown: String,
-    val json: String,
-    val collectionId: String?,
-    val attachments: List<NoteAttachment>,
-)
 
 @Composable
 fun EditorScreen(
@@ -222,7 +211,7 @@ fun EditorScreen(
             ) {
                 TextButton(onClick = { editorState.applyHeading(1) }) { Text("H1") }
                 TextButton(onClick = { editorState.applyHeading(2) }) { Text("H2") }
-                TextButton(onClick = { editorState.insertEmbed(CHECKLIST_TYPE, emptyChecklistJson(), "Checklist") }) { Text("Checklist") }
+                TextButton(onClick = { editorState.importMarkdown(appendChecklistTask(editorState.toMarkdown())) }) { Text("Checklist") }
             }
             Surface(
                 modifier = Modifier.fillMaxWidth().weight(1f),
@@ -332,51 +321,6 @@ fun EditorScreen(
     }
 }
 
-@Composable
-private fun ChecklistEditorDialog(state: com.jjrodcast.textkit.ui.state.TextKitState) {
-    val embed = state.activeEmbed ?: return
-    var items by remember(embed.range) { mutableStateOf(readChecklist(embed.rawJson)) }
-
-    fun commit(updated: List<ChecklistItem>) {
-        items = updated
-        state.updateActiveEmbed(serializeChecklist(updated))
-    }
-
-    AlertDialog(
-        onDismissRequest = { state.dismissEmbedPopup() },
-        title = { Text("Checklist") },
-        text = {
-            Column(
-                Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items.forEachIndexed { index, item ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(item.checked, onCheckedChange = { checked ->
-                            commit(items.toMutableList().also { it[index] = item.copy(checked = checked) })
-                        })
-                        OutlinedTextField(
-                            value = item.text,
-                            onValueChange = { text ->
-                                commit(items.toMutableList().also { it[index] = item.copy(text = text) })
-                            },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            placeholder = { Text("Task") },
-                        )
-                        TextButton(onClick = { commit(items.filterIndexed { itemIndex, _ -> itemIndex != index }) }) { Text("×") }
-                    }
-                }
-                TextButton(onClick = { commit(items + ChecklistItem(java.util.UUID.randomUUID().toString(), "", false)) }) {
-                    Text("+ Add task")
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { state.dismissEmbedPopup() }) { Text("Done") } },
-        dismissButton = { TextButton(onClick = { state.removeActiveEmbed() }) { Text("Remove checklist") } },
-    )
-}
-
 private fun emptyTableJson(): String {
     fun cell(type: String, text: String) = JSONObject()
         .put("type", type)
@@ -390,29 +334,19 @@ private fun emptyTableJson(): String {
     return JSONObject().put("type", "table").put("content", JSONArray().put(header).put(row)).toString()
 }
 
-private fun emptyChecklistJson(): String = serializeChecklist(listOf(
-    ChecklistItem(java.util.UUID.randomUUID().toString(), "First task", false),
-))
-
-private fun readChecklist(rawJson: String): List<ChecklistItem> = runCatching {
-    val array = JSONObject(rawJson).optJSONArray("items") ?: JSONArray()
-    (0 until array.length()).mapNotNull { index ->
-        array.optJSONObject(index)?.let {
-            ChecklistItem(
-                id = it.optString("id", java.util.UUID.randomUUID().toString()),
-                text = it.optString("text"),
-                checked = it.optBoolean("checked"),
-            )
-        }
+/**
+ * Inserts a native TextKit task-list block instead of a custom embed placeholder.
+ *
+ * TextKit 1.0.0-rc01 parses GitHub-flavoured task-list syntax into its built-in
+ * CheckList document representation, which the editor decorates with checkboxes.
+ */
+internal fun appendChecklistTask(markdown: String): String {
+    val existing = markdown.trimEnd()
+    return if (existing.isEmpty()) {
+        "- [ ] New task"
+    } else {
+        "$existing\n\n- [ ] New task"
     }
-}.getOrDefault(emptyList())
-
-private fun serializeChecklist(items: List<ChecklistItem>): String {
-    val array = JSONArray()
-    items.forEach { item ->
-        array.put(JSONObject().put("id", item.id).put("text", item.text).put("checked", item.checked))
-    }
-    return JSONObject().put("type", CHECKLIST_TYPE).put("items", array).toString()
 }
 
 private fun removeAttachmentEmbedJson(rawJson: String, contentUri: String?, attachmentId: String): String {
