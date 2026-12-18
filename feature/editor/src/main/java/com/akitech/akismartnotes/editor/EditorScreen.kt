@@ -223,22 +223,18 @@ fun EditorScreen(
                     TextKitEditor(state = editorState, modifier = Modifier.fillMaxSize(), onUrlClicked = { url, _, _ ->
                         runCatching { uriHandler.openUri(url) }
                     })
-                    if (editorState.activeEmbed?.embedType == CHECKLIST_TYPE) {
-                        ChecklistEditorDialog(state = editorState)
-                    } else {
-                        TextKitEmbedPopup(
-                            state = editorState,
-                            onOpenDocument = { url ->
-                                val attachment = attachments.firstOrNull { onAttachmentContentUri(it) == url }
-                                if (attachment != null) {
-                                    attachmentOpenError = onOpenAttachment(attachment)
-                                } else {
-                                    runCatching { uriHandler.openUri(url) }
-                                        .onFailure { attachmentOpenError = "Unable to open this embedded file." }
-                                }
-                            },
-                        )
-                    }
+                    TextKitEmbedPopup(
+                        state = editorState,
+                        onOpenDocument = { url ->
+                            val attachment = attachments.firstOrNull { onAttachmentContentUri(it) == url }
+                            if (attachment != null) {
+                                attachmentOpenError = onOpenAttachment(attachment)
+                            } else {
+                                runCatching { uriHandler.openUri(url) }
+                                    .onFailure { attachmentOpenError = "Unable to open this embedded file." }
+                            }
+                        },
+                    )
                     TextKitLinkPopup(state = editorState)
                     TextKitColorsPopup(state = editorState, colors = toolbarState.colors)
                     TextKitAlignPopup(state = editorState)
