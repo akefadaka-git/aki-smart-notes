@@ -54,9 +54,15 @@ object TaskListEditorEngine {
         val index = document.items.indexOfFirst { it.id == taskId }
         if (index < 0) return TaskEditResult(document, null)
         val current = document.items[index]
+        if (!current.isChecklistItem) {
+            val next = TaskItem(isChecklistItem = false)
+            val updated = document.items.toMutableList().apply { add(index + 1, next) }
+            return TaskEditResult(document.copy(items = updated, checklistMode = false), next.id)
+        }
         if (current.text.isBlank()) {
-            val updated = document.items.toMutableList().apply { removeAt(index) }
-            return TaskEditResult(document.copy(items = updated, checklistMode = false), null, true)
+            val paragraph = current.copy(isChecklistItem = false, checked = false)
+            val updated = document.items.toMutableList().apply { this[index] = paragraph }
+            return TaskEditResult(document.copy(items = updated, checklistMode = updated.any { it.isChecklistItem }), current.id, true)
         }
         val next = TaskItem()
         val updated = document.items.toMutableList().apply { add(index + 1, next) }
@@ -68,17 +74,14 @@ object TaskListEditorEngine {
         val index = document.items.indexOfFirst { it.id == taskId }
         if (index < 0 || cursor != 0) return TaskEditResult(document, taskId)
         val current = document.items[index]
-        if (current.text.isEmpty()) {
-            val updated = document.items.toMutableList().apply { removeAt(index) }
-            return TaskEditResult(document.copy(items = updated, checklistMode = updated.isNotEmpty()), null, updated.isEmpty())
-        }
-        // Demote to a plain paragraph node; retain text and inline formatting losslessly.
+        if (!current.isChecklistItem) return TaskEditResult(document, taskId)
+        // Demote to a normal paragraph and keep the caret on that paragraph.
         val updated = document.items.toMutableList().apply {
-            this[index] = current.copy(isChecklistItem = false)
+            this[index] = current.copy(isChecklistItem = false, checked = false)
         }
         return TaskEditResult(
-            document.copy(items = updated, checklistMode = false),
-            null,
+            document.copy(items = updated, checklistMode = updated.any { it.isChecklistItem }),
+            taskId,
             exitChecklist = true,
         )
     }
