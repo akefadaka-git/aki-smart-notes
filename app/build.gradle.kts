@@ -41,6 +41,8 @@ dependencies {
     implementation(project(":feature:notes"))
     implementation(project(":feature:settings"))
     implementation(platform(libs.androidx.compose.bom))
+    // TextKit brings Ktor 3.2.0 transitively; 3.2.1 fixes its Android D8/Dex incompatibility.
+    implementation(platform("io.ktor:ktor-bom:3.2.1"))
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.activity.compose)
     implementation(libs.biometric)
