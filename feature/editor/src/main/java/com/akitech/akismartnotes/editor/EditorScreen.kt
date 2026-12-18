@@ -65,7 +65,8 @@ fun EditorScreen(
     var title by remember(noteId) { mutableStateOf(noteTitle) }
     var collectionId by remember(noteId) { mutableStateOf(selectedCollectionId) }
     var attachments by remember(noteId) { mutableStateOf(initialAttachments) }
-    var documentSeed by remember(noteId) { mutableStateOf(initialDocumentJson ?: "{}") }
+    var documentSeed by remember(noteId) { mutableStateOf(EditorDocumentCodec.decode(initialDocumentJson).richTextJson) }
+    var taskDocument by remember(noteId) { mutableStateOf(EditorDocumentCodec.decode(initialDocumentJson).tasks) }
     var hydrated by remember(noteId) { mutableStateOf(false) }
     var saveState by remember(noteId) { mutableStateOf("Saved on this device") }
     var attachmentOpenError by remember(noteId) { mutableStateOf<String?>(null) }
@@ -124,11 +125,12 @@ fun EditorScreen(
     }
 
     val currentJson = editorState.toJson()
+    val serializedDocument = EditorDocumentCodec.encode(EditorDocumentEnvelope(currentJson, taskDocument))
     LaunchedEffect(noteId, editorState) {
         var previous = EditorSnapshot(
             title = title,
             markdown = editorState.toMarkdown(),
-            json = currentJson,
+            json = EditorDocumentCodec.encode(EditorDocumentEnvelope(editorState.toJson(), taskDocument)),
             collectionId = collectionId,
             attachments = attachments,
         )
@@ -140,7 +142,7 @@ fun EditorScreen(
             EditorSnapshot(
                 title = title,
                 markdown = editorState.toMarkdown(),
-                json = editorState.toJson(),
+                json = EditorDocumentCodec.encode(EditorDocumentEnvelope(editorState.toJson(), taskDocument)),
                 collectionId = collectionId,
                 attachments = attachments,
             )
@@ -158,7 +160,7 @@ fun EditorScreen(
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = {
-                    onAutosave(title, editorState.toMarkdown(), editorState.toJson(), collectionId, attachments)
+                    onAutosave(title, editorState.toMarkdown(), serializedDocument, collectionId, attachments)
                     onCancel()
                 }) { Text("Close") }
                 Column(horizontalAlignment = Alignment.End) {
@@ -167,7 +169,7 @@ fun EditorScreen(
                 }
                 Button(
                     onClick = {
-                        onSave(title, editorState.toMarkdown(), editorState.toJson(), collectionId, attachments)
+                        onSave(title, editorState.toMarkdown(), serializedDocument, collectionId, attachments)
                     },
                     enabled = title.isNotBlank() || editorState.textFieldValue.text.isNotBlank() || attachments.isNotEmpty(),
                 ) { Text("Done") }
@@ -211,8 +213,14 @@ fun EditorScreen(
             ) {
                 TextButton(onClick = { editorState.applyHeading(1) }) { Text("H1") }
                 TextButton(onClick = { editorState.applyHeading(2) }) { Text("H2") }
-                TextButton(onClick = { editorState.importMarkdown(appendChecklistTask(editorState.toMarkdown())) }) { Text("Checklist") }
+                TextButton(onClick = {
+                    taskDocument = TaskListEditorEngine.insert(taskDocument).document
+                }) { Text("Checklist") }
             }
+            InteractiveTaskList(
+                document = taskDocument,
+                onDocumentChange = { taskDocument = it },
+            )
             Surface(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 shape = MaterialTheme.shapes.large,
@@ -288,10 +296,11 @@ fun EditorScreen(
                                             "",
                                         )
                                         if (cleaned != originalJson) documentSeed = cleaned
+                                        val updatedDocument = EditorDocumentCodec.encode(EditorDocumentEnvelope(cleaned, taskDocument))
                                         onRemoveAttachment(attachment)
                                         val remainingAttachments = attachments.filterNot { it.id == attachment.id }
                                         attachments = remainingAttachments
-                                        onAutosave(title, cleanedMarkdown, cleaned, collectionId, remainingAttachments)
+                                        onAutosave(title, cleanedMarkdown, updatedDocument, collectionId, remainingAttachments)
                                     }
                                 }) { Text("Remove") }
                             }
