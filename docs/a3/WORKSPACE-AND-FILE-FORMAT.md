@@ -7,32 +7,52 @@
 
 ## 1. Product decision
 
-The editor is a six-region workspace composed from reusable UI components:
+AKI SMART NOTES is a **personal knowledge, writing and secure-memory application**, not an MS Word clone. Its purpose is to help people capture, structure, retrieve and protect their personal information. The product has five connected areas:
 
-1. **Title bar** — navigation, editable document title, document type, save/sync indicator, overflow actions.
-2. **Menu bar** — File, Edit, View, Insert, Format, Tools, Help command groups. On narrow phones these become a compact menu/overflow surface; commands remain discoverable and accessible.
-3. **Toolbar** — context-sensitive formatting and insertion actions; reflects the current selection/caret state and enabled undo/redo state.
-4. **Working space** — a Microsoft Word-style paged document editor, not a plain multiline notes field. It presents a centered editable page/canvas on a neutral workspace, with readable page margins, paper-like surface, document typography and continuous editing. Paragraphs, headings, lists, interactive checklist items, tables, images and attachment references retain their document order and cursor semantics. On phones, the page scales to the available width with sensible margins; on tablets/wider screens it remains a page within a surrounding workspace.
-5. **Status bar** — derived document diagnostics such as word/character count, selection/cursor position, page estimate where meaningful, zoom and local-save/sync state. Do not show fabricated pagination for reflowable content.
-6. **Footer** — consistent app-level navigation/shortcuts, not a second editor command system. It must not consume excessive space while typing; collapse or hide on compact layouts/IME visibility.
+1. **Everyday notes and long-form writing** — fast capture, distraction-free writing, structured documents and useful formatting.
+2. **Agendas and meeting minutes** — reusable meeting templates with date, participants/attendance, agenda items, discussion, decisions, action items, owners, due dates and follow-ups.
+3. **Private journals and diaries** — date-based entries for reflections, experiences and memories, with private organization and search.
+4. **Secure Vault** — a separately protected space for sensitive notes, records and documents. Vault content must remain encrypted at rest and unavailable to ordinary app screens, search, widgets, notifications, other apps and ordinary cloud sync while locked.
+5. **Knowledge organization** — collections, folders, tags, search, archive, attachments and cross-references that make information easy to retrieve.
 
-The editor shell must be responsive, keyboard/IME aware, accessible, bilingual (English/Amharic), and compatible with light/dark themes. Each region is a reusable Compose component with explicit state and callbacks. Components do not own independent copies of document content.
+The writing workspace borrows proven editing behaviors from word processors, but deliberately avoids reproducing Word's desktop feature breadth or visual complexity. Prioritize a calm mobile-first writing surface, fast navigation, contextual editing controls and structured content. Do not build a dominant desktop ribbon, fixed-page layout, or advanced desktop publishing features unless a demonstrated user need justifies them.
 
+The editor workspace retains six logical responsibilities, composed responsively:
 
-## 1.1 Microsoft Word-style working-space behavior
+1. **Title bar** — back/navigation, editable document title or type, actual save state, and a compact overflow action.
+2. **Menu/actions** — discoverable File, Edit, Insert, View and Tools actions. On phones use compact menus or contextual sheets; do not reserve a persistent desktop-style menu strip.
+3. **Contextual toolbar** — only the formatting and insertion controls relevant to the active selection/caret and current screen size.
+4. **Working space** — one continuous structured writing surface for paragraphs, headings, lists, interactive checklist items, tables, images, links, quotes and attachment references in their actual document order.
+5. **Status information** — concise, derived details such as word/character count and real local-save/sync state. Show cursor/selection diagnostics only when useful; do not fabricate page counts or pagination.
+6. **App navigation/footer** — access to Notes, Collections, Journal, Meetings and Vault as permitted. Collapse or hide it while typing when screen space is constrained.
 
-The working space must deliver familiar word-processor behavior while retaining AKI's mobile-first usability. This is a functional interaction model, not merely a visual imitation.
+The workspace must be mobile-first, responsive to tablets, keyboard/IME aware, accessible, bilingual (English/Amharic), and compatible with light/dark themes. Each region is a reusable Compose component with explicit state and callbacks. Components must not own independent copies of document content. Journal, meeting and vault experiences may provide specialized screens and workflows, but ordinary writing must use the same canonical document engine.
 
-- **Page canvas:** render an editable paper-like page centered on a subtle workspace background. Use consistent page padding, readable line length, paragraph spacing and document typography. Support a continuous vertical document flow; page boundaries may be shown when meaningful, but do not force artificial pagination into the live editing model.
-- **Direct editing:** tapping anywhere in text places the caret at that position; selection handles, long-press selection, copy/cut/paste, select-all, text insertion and IME composition behave as expected in a native editor. Typing continues at the active caret, not in a separate input field.
-- **Ribbon-like controls:** the menu and toolbar provide familiar File, Home/Format, Insert, Layout/View and Tools command groups. On phones, use compact horizontally scrollable or overflow menus; on tablets, expose broader grouped controls. Avoid a desktop-only ribbon that crowds the phone screen.
-- **Formatting:** support font family where available, font size, bold, italic, underline, text/highlight color, paragraph alignment, indentation, line spacing, headings/styles, bullets and numbered lists. Controls reflect the current selection or caret formatting and apply to the selection or subsequent typing as appropriate.
+## 1.1 Writing behavior and scope
+
+- **Direct editing:** tapping text places the caret; selection, copy/cut/paste, select-all, text insertion and IME composition behave as expected in a native editor. Typing continues at the active caret.
+- **Contextual formatting:** provide practical controls for headings/styles, bold, italic, underline, text/highlight color where supported, alignment, bullets, numbering and indentation. Avoid an always-visible ribbon that crowds phone screens.
 - **Insert at caret:** tables, interactive checklists, images, links, quotes and attachments are inserted at the active selection/caret in the same ordered document. No detached checklist panel, separate task editor, or insertion-at-top behavior.
-- **Document navigation:** support undo/redo, find/search, replace where practical, selection-aware context actions, and a clear document title. Zoom changes the page presentation without changing document content or stored font sizes.
-- **Responsive editing:** preserve cursor visibility and selection when the IME opens; keep the active paragraph in view; adapt page width and margins to screen size; allow footer collapse while typing. Accessibility semantics and English/Amharic typography and input must work throughout.
-- **No false parity claims:** advanced desktop Word features such as full track-changes, macros, floating-object layout or exact Word pagination are not implied unless separately implemented and tested.
+- **Structured blocks:** paragraphs, headings, lists, tasks, tables and embeds preserve order and identity through editing, autosave, reopen and export.
+- **Document actions:** support undo/redo, find/search, selection-aware context actions and a clear document title. Replace may be added where practical.
+- **Responsive editing:** preserve cursor/selection when the IME opens; keep the active paragraph visible; adapt content width and spacing to phone/tablet dimensions.
+- **No false parity claims:** advanced desktop Word features such as track changes, macros, floating-object layout, exact Word pagination and desktop publishing are explicitly out of scope for the first implementation.
 
-Acceptance must verify real editing behavior on a physical phone, including cursor placement in the middle of existing text, selection formatting, mixed paragraphs and checklist/table/image insertion between existing paragraphs, undo/redo, rotation/window resizing where supported, and keyboard visibility.
+Acceptance must verify physical-phone behavior including cursor placement in the middle of existing text, selection formatting, mixed paragraphs, checklist/table/image insertion between existing paragraphs, undo/redo, process restart, window resizing where supported, and keyboard visibility.
+
+## 1.2 Secure Vault boundary
+
+The Vault is a security boundary, not merely a hidden folder or a screen protected by a biometric prompt. The current Keystore-wrapped-key implementation is a foundation only and does **not** satisfy the required password-derived unlock architecture.
+
+Before Vault is described as complete, design and test:
+- A high-entropy random vault data-encryption key, wrapped by a key derived from the user's vault password using a memory-hard password KDF (prefer Argon2id where the Android implementation is maintained and reviewed; document parameters and fallback policy).
+- Authenticated encryption (AES-256-GCM or an equivalently reviewed AEAD construction) for note payloads and attachment bytes, with unique nonces and authenticated metadata.
+- No plaintext vault titles, bodies, filenames, previews, searchable tokens or attachment metadata in Room, logs, notifications, widgets, exports or ordinary backups.
+- Explicit lock/unlock state, automatic background/inactivity lock, key/material clearing, and tamper/wrong-password tests.
+- Recovery/export semantics that are explained before vault creation. Device Keystore or biometric convenience may be an optional wrapping/unlock layer, but must not silently replace the password-derived root protection.
+- No ordinary cloud sync for vault data. Any future secure sync requires a separately specified threat model and end-to-end encryption design.
+
+Document the threat model and limits: Android app sandboxing protects against ordinary apps, but no app can guarantee confidentiality on a rooted/compromised device, against privileged malware, or while the vault is already unlocked and the device is controlled by an attacker.
 
 ## 2. State and command architecture
 
@@ -116,18 +136,30 @@ The UI must never serialize partial UI widgets independently or treat toolbar st
 
 ## 7. Acceptance gates
 
-### Workspace
-- Six regions are present and reusable; phone layout adapts without clipping and tablet layout uses available width.
-- IME opening does not obscure the active cursor or permanently displace the footer.
-- Menu and toolbar invoke the same command handlers and reflect selection state.
-- Screen readers can identify controls and save status; all actions have labels.
-- English and Amharic labels/layout render correctly.
+### Product and workspace
+- The app is clearly a personal knowledge/writing/secure-memory product, not a Word clone.
+- Everyday notes, meeting records, journal entries, knowledge organization and Vault have coherent navigation and distinct workflows.
+- Six workspace responsibilities are present without forcing a persistent desktop-style menu/ribbon on phones.
+- IME opening does not obscure the active cursor; navigation collapses while typing where needed.
+- Menu and contextual toolbar invoke the same command handlers and reflect selection state.
+- Screen readers can identify controls and actual save status; English and Amharic render and input correctly.
 
 ### Document behavior
 - Paragraph, heading, checklist, table and image blocks can be interleaved in one ordered document.
 - Checklist insertion occurs at the active cursor; toggling persists in the same document tree.
 - Enter, empty-item exit, Backspace, mixed formatting and undo/redo are regression-tested.
 - Save/autosave/reopen round-trip preserves ordering, marks, checked state, tables and assets.
+
+### Meetings and journal
+- Meeting templates persist meeting metadata, attendance, agenda, discussion, decisions, action owners, due dates and follow-ups.
+- Journal entries support date-based organization and preserve user-selected privacy/organization settings.
+- Templates create ordinary canonical documents; they must not fork a separate incompatible editor model.
+
+### Secure Vault
+- Password-derived key wrapping is implemented and independently reviewed; biometric/Keystore convenience does not bypass the password-rooted design.
+- Wrong-password, tamper, nonce uniqueness, lock/background, process death, attachment encryption and metadata-leakage tests pass.
+- Locked vault data is absent from ordinary note queries/search, logs, notifications, widgets, backups and cloud-sync paths.
+- Recovery behavior is tested and clearly disclosed before users store irreplaceable data.
 
 ### File formats
 - `.akinote` package round-trip, schema-version migration, malformed archive, duplicate/path traversal entry and missing-asset tests.
@@ -151,9 +183,11 @@ The UI must never serialize partial UI widgets independently or treat toolbar st
 
 ## 9. Implementation sequence
 
-1. Finish editor document-tree/checklist integration and regression tests.
-2. Extract the six-region workspace shell and connect existing editor controls.
-3. Add editor session/status derivation and lifecycle/IME behavior.
-4. Implement versioned `.akinote` package codec and SAF save/open.
-5. Implement exporters incrementally: TXT, RTF, PDF, DOCX.
-6. Run exact-SHA CI and device acceptance; keep PR #4 draft until approved.
+1. Reconcile and implement one canonical ordered document tree, including interactive checklist insertion/toggling and regression tests.
+2. Build the lightweight six-region, mobile-first writing workspace around that document model; remove any desktop-ribbon assumptions.
+3. Implement session/status derivation, autosave/reopen integrity and lifecycle/IME behavior.
+4. Add meeting agenda/minutes templates and date-organized journal workflows using the canonical document model.
+5. Redesign and validate the Secure Vault password-derived cryptographic architecture as a separately gated security track; do not claim completion while it remains Keystore-only.
+6. Implement versioned `.akinote` package codec and SAF save/open.
+7. Implement exporters incrementally: TXT, RTF, PDF, DOCX.
+8. Run exact-SHA CI, focused security review and physical-device acceptance; keep PR #4 draft until approved.
