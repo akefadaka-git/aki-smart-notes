@@ -62,7 +62,7 @@ object TaskListEditorEngine {
         if (current.text.isBlank()) {
             val paragraph = current.copy(isChecklistItem = false, checked = false)
             val updated = document.items.toMutableList().apply { this[index] = paragraph }
-            return TaskEditResult(document.copy(items = updated, checklistMode = updated.any { it.isChecklistItem }), current.id, true)
+            return TaskEditResult(document.copy(items = updated, checklistMode = false), current.id, true)
         }
         val next = TaskItem()
         val updated = document.items.toMutableList().apply { add(index + 1, next) }
@@ -80,7 +80,7 @@ object TaskListEditorEngine {
             this[index] = current.copy(isChecklistItem = false, checked = false)
         }
         return TaskEditResult(
-            document.copy(items = updated, checklistMode = updated.any { it.isChecklistItem }),
+            document.copy(items = updated, checklistMode = false),
             taskId,
             exitChecklist = true,
         )
