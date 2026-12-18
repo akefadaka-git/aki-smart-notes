@@ -132,16 +132,15 @@ class AkiDocumentEngine(initial: AkiEditorSnapshot) {
         val to = end.coerceIn(from, block.text.length)
         val newText = block.text.substring(0, from) + replacement + block.text.substring(to)
         val delta = replacement.length - (to - from)
-        val newRanges = block.formatting.mapNotNull { range ->
+        val newRanges = block.formatting.flatMap { range ->
             when {
-                range.end <= from -> range
-                range.start >= to -> range.copy(start = range.start + delta, end = range.end + delta)
-                else -> {
-                    val leftEnd = minOf(range.end, from)
-                    val rightStart = maxOf(range.start, to)
-                    val left = if (range.start < leftEnd) listOf(range.copy(end = leftEnd)) else emptyList()
-                    val right = if (rightStart < range.end) listOf(range.copy(start = rightStart + delta, end = range.end + delta)) else emptyList()
-                    (left + right).firstOrNull()
+                from == to && range.start < from && from < range.end ->
+                    listOf(range.copy(end = range.end + delta))
+                range.end <= from -> listOf(range)
+                range.start >= to -> listOf(range.copy(start = range.start + delta, end = range.end + delta))
+                else -> buildList {
+                    if (range.start < from) add(range.copy(end = from))
+                    if (range.end > to) add(range.copy(start = from + replacement.length, end = range.end + delta))
                 }
             }
         }
@@ -268,14 +267,14 @@ object AkiDocumentCodec {
                 snapshot.document.blocks.forEach { block ->
                     when (block) {
                         is AkiParagraphBlock -> {
-                            out.writeByte(1); writeCommon(out, block); out.writeUTF(block.text)
+                            out.writeByte(1); writeCommon(out, block); writeString(out, block.text)
                         }
                         is AkiTaskBlock -> {
-                            out.writeByte(2); writeCommon(out, block); out.writeUTF(block.text); out.writeBoolean(block.checked)
+                            out.writeByte(2); writeCommon(out, block); writeString(out, block.text); out.writeBoolean(block.checked)
                         }
                         is AkiEmbedBlock -> {
-                            out.writeByte(3); writeCommon(out, block); out.writeUTF(block.text)
-                            out.writeUTF(block.embedType); out.writeUTF(block.payload); out.writeUTF(block.label)
+                            out.writeByte(3); writeCommon(out, block); writeString(out, block.text)
+                            writeString(out, block.embedType); writeString(out, block.payload); writeString(out, block.label)
                         }
                     }
                 }
@@ -297,15 +296,21 @@ object AkiDocumentCodec {
             require(count in 1..100_000) { "Invalid AKI block count." }
             val blocks = List(count) {
                 when (input.readUnsignedByte()) {
-                    1 -> AkiParagraphBlock(readId(input), input.readUTF(), readFormatting(input))
-                    2 -> AkiTaskBlock(readId(input), input.readUTF(), input.readBoolean(), readFormatting(input))
+                    1 -> {
+                        val (id, formatting) = readCommon(input)
+                        AkiParagraphBlock(id, readString(input), formatting)
+                    }
+                    2 -> {
+                        val (id, formatting) = readCommon(input)
+                        AkiTaskBlock(id, readString(input), input.readBoolean(), formatting)
+                    }
                     3 -> {
-                        val id = readId(input)
-                        val text = input.readUTF()
-                        val type = input.readUTF()
-                        val payload = input.readUTF()
-                        val label = input.readUTF()
-                        AkiEmbedBlock(id, type, payload, label, text, readFormatting(input))
+                        val (id, formatting) = readCommon(input)
+                        val text = readString(input)
+                        val type = readString(input)
+                        val payload = readString(input)
+                        val label = readString(input)
+                        AkiEmbedBlock(id, type, payload, label, text, formatting)
                     }
                     else -> error("Unknown AKI document block type.")
                 }
@@ -317,17 +322,34 @@ object AkiDocumentCodec {
     }
 
     private fun writeCommon(out: DataOutputStream, block: AkiDocumentBlock) {
-        out.writeUTF(block.id)
+        writeString(out, block.id)
         out.writeInt(block.formatting.size)
         block.formatting.forEach { range ->
-            out.writeInt(range.start); out.writeInt(range.end); out.writeUTF(range.mark)
+            out.writeInt(range.start); out.writeInt(range.end); writeString(out, range.mark)
         }
     }
 
-    private fun readId(input: DataInputStream): String = input.readUTF()
+    private fun readCommon(input: DataInputStream): Pair<String, List<AkiFormatRange>> {
+        val id = readString(input)
+        val count = input.readInt()
+        require(count in 0..100_000) { "Invalid formatting range count." }
+        val ranges = List(count) {
+            AkiFormatRange(input.readInt(), input.readInt(), readString(input))
+        }
+        return id to ranges
+    }
 
-    private fun readFormatting(input: DataInputStream): List<AkiFormatRange> {
-        // Formatting is read after the block's primary fields by the decoder.
-        return emptyList()
+    private fun writeString(out: DataOutputStream, value: String) {
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        out.writeInt(bytes.size)
+        out.write(bytes)
+    }
+
+    private fun readString(input: DataInputStream): String {
+        val size = input.readInt()
+        require(size in 0..16_777_216) { "Invalid AKI string length." }
+        val bytes = ByteArray(size)
+        input.readFully(bytes)
+        return String(bytes, Charsets.UTF_8)
     }
 }
