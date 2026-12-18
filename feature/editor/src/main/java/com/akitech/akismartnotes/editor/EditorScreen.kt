@@ -339,21 +339,6 @@ private fun emptyTableJson(): String {
     return JSONObject().put("type", "table").put("content", JSONArray().put(header).put(row)).toString()
 }
 
-/**
- * Inserts a native TextKit task-list block instead of a custom embed placeholder.
- *
- * TextKit 1.0.0-rc01 parses GitHub-flavoured task-list syntax into its built-in
- * CheckList document representation, which the editor decorates with checkboxes.
- */
-internal fun appendChecklistTask(markdown: String): String {
-    val existing = markdown.trimEnd()
-    return if (existing.isEmpty()) {
-        "- [ ] New task"
-    } else {
-        "$existing\n\n- [ ] New task"
-    }
-}
-
 private fun removeAttachmentEmbedJson(rawJson: String, contentUri: String?, attachmentId: String): String {
     val legacyUrl = "attachment:$attachmentId"
     return runCatching {
