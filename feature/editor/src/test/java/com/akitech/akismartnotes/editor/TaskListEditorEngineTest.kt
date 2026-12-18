@@ -53,6 +53,19 @@ class TaskListEditorEngineTest {
         assertEquals(document, TaskListEditorEngine.backspace(document, item.id, 3).document)
     }
 
+    @Test fun backspaceAtStartDemotesNonEmptyTaskWithoutLosingTextOrFormatting() {
+        val item = TaskItem(
+            text = "Preserve this",
+            formatting = listOf(InlineFormatRange(0, 8, "bold")),
+        )
+        val result = TaskListEditorEngine.backspace(TaskListDocument(listOf(item), true), item.id, 0)
+        val paragraph = result.document.items.single()
+        assertFalse(paragraph.isChecklistItem)
+        assertEquals(item.text, paragraph.text)
+        assertEquals(item.formatting, paragraph.formatting)
+        assertFalse(result.document.checklistMode)
+    }
+
     @Test fun inlineFormattingRangesSurviveTaskEditsAndSerialization() {
         val item = TaskItem(
             text = "Bold and italic",
