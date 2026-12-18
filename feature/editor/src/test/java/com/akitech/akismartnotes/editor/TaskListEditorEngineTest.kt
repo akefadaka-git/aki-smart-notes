@@ -33,18 +33,19 @@ class TaskListEditorEngineTest {
         val first = TaskItem(text = "Completed thought")
         val empty = TaskItem()
         val result = TaskListEditorEngine.enter(TaskListDocument(listOf(first, empty), true), empty.id)
-        assertEquals(listOf(first), result.document.items)
+        assertEquals(listOf(first, empty.copy(isChecklistItem = false)), result.document.items)
         assertFalse(result.document.checklistMode)
         assertTrue(result.exitChecklist)
-        assertNull(result.focusTaskId)
+        assertEquals(empty.id, result.focusTaskId)
     }
 
     @Test fun backspaceAtStartOfEmptyTaskRemovesIt() {
         val first = TaskItem(text = "Keep")
         val empty = TaskItem()
         val result = TaskListEditorEngine.backspace(TaskListDocument(listOf(first, empty), true), empty.id, 0)
-        assertEquals(listOf(first), result.document.items)
+        assertEquals(listOf(first, empty.copy(isChecklistItem = false)), result.document.items)
         assertFalse(result.document.checklistMode)
+        assertEquals(empty.id, result.focusTaskId)
     }
 
     @Test fun backspaceAwayFromStartDoesNotMutateDocument() {
