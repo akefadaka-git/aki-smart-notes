@@ -52,8 +52,13 @@ internal fun InteractiveTaskList(
     if (document.items.isNotEmpty()) {
         Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             document.items.forEach { item ->
-                var field by remember(item.id, item.text) {
+                var field by remember(item.id) {
                     mutableStateOf(TextFieldValue(item.text, TextRange(item.text.length)))
+                }
+                LaunchedEffect(item.text) {
+                    if (field.text != item.text) {
+                        field = TextFieldValue(item.text, TextRange(item.text.length))
+                    }
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 2.dp),
