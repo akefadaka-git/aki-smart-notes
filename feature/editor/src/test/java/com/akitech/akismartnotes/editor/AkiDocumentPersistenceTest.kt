@@ -5,10 +5,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AkiDocumentPersistenceTest {
-    @Test fun legacyEnvelopeIsMigratedAndSubsequentWritesUseAkiCodec() {
+    private val complexTextKit = """{"type":"doc","attrs":{"page":"one"},"content":[{"type":"paragraph","attrs":{"align":"right"},"content":[{"type":"text","text":"Body","marks":[{"type":"bold","attrs":{"weight":700}}]}]},{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Nested action"}]}]}]},{"type":"table","attrs":{"layout":"wide"},"content":[{"type":"tableRow","content":[{"type":"tableCell","attrs":{"colspan":2},"content":[{"type":"paragraph","content":[{"type":"text","text":"cell"}]}]}]}]},{"type":"image","attrs":{"url":"content://image","attachmentId":"image-id","name":"photo.png"}}]}"""
+
+    @Test fun legacyEnvelopeMigratesToUnifiedAkiCodecAndReopensWithoutLoss() {
         val legacy = EditorDocumentCodec.encode(
             EditorDocumentEnvelope(
-                richTextJson = """{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Body"}]}]}""",
+                richTextJson = complexTextKit,
                 tasks = TaskListDocument(items = listOf(TaskItem(id = "old-task", text = "Action", checked = true))),
             ),
         )
@@ -16,11 +18,45 @@ class AkiDocumentPersistenceTest {
         val snapshot = AkiDocumentPersistence.read(legacy)
         val stored = AkiDocumentPersistence.write(snapshot)
         val reopened = AkiDocumentPersistence.read(stored)
+        val editorProjection = AkiTextKitCompatibilityBridge.toEditorEnvelope(reopened)
 
         assertTrue(stored.startsWith("AKI_DOCUMENT_V1:"))
         assertEquals(snapshot, reopened)
-        assertEquals(listOf("Action", "Body"), reopened.document.blocks.map { it.text })
-        assertTrue((reopened.document.blocks.first() as AkiTaskBlock).checked)
+        assertEquals(complexTextKit, editorProjection.richTextJson)
+        assertEquals("Action", editorProjection.tasks.items.single().text)
+        assertTrue(editorProjection.tasks.items.single().checked)
+    }
+
+    @Test fun autosaveReopenAndFreshEngineInstanceRetainRichTreeAndAttachmentReferences() {
+        val firstSave = AkiTextKitCompatibilityBridge.encode(
+            complexTextKit,
+            TaskListDocument(items = listOf(TaskItem(id = "task-a", text = "Saved action", checked = true))),
+        )
+        // A new persistence/editor instance simulates closing and reopening after process death.
+        val reopenedSnapshot = AkiDocumentPersistence.read(firstSave)
+        val reopenedEditor = AkiTextKitCompatibilityBridge.toEditorEnvelope(reopenedSnapshot)
+        val secondSave = AkiTextKitCompatibilityBridge.encode(reopenedEditor.richTextJson, reopenedEditor.tasks)
+        val afterSecondRestart = AkiTextKitCompatibilityBridge.decode(secondSave)
+
+        assertEquals(complexTextKit, afterSecondRestart.richTextJson)
+        assertEquals("Saved action", afterSecondRestart.tasks.items.single().text)
+        assertTrue(afterSecondRestart.tasks.items.single().checked)
+        assertTrue(AkiTextKitCompatibilityBridge.attachmentReferences(afterSecondRestart.richTextJson)
+            .any { it.attachmentId == "image-id" && it.url == "content://image" })
+    }
+
+    @Test fun editingChecklistDoesNotRewriteOrDiscardTextKitContent() {
+        val original = AkiTextKitCompatibilityBridge.encode(
+            complexTextKit,
+            TaskListDocument(items = listOf(TaskItem(id = "task-b", text = "Before"))),
+        )
+        val envelope = AkiTextKitCompatibilityBridge.decode(original)
+        val changedTasks = TaskListEditorEngine.updateText(envelope.tasks, "task-b", "After")
+        val saved = AkiTextKitCompatibilityBridge.encode(envelope.richTextJson, changedTasks)
+        val reopened = AkiTextKitCompatibilityBridge.decode(saved)
+
+        assertEquals(complexTextKit, reopened.richTextJson)
+        assertEquals("After", reopened.tasks.items.single().text)
     }
 
     @Test fun alreadyMigratedDocumentsRemainStableAcrossAutosaveReopen() {
