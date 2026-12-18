@@ -10,6 +10,7 @@ data class TaskItem(
     val text: String = "",
     val checked: Boolean = false,
     val formatting: List<InlineFormatRange> = emptyList(),
+    val isChecklistItem: Boolean = true,
 )
 
 data class InlineFormatRange(
@@ -71,8 +72,10 @@ object TaskListEditorEngine {
             val updated = document.items.toMutableList().apply { removeAt(index) }
             return TaskEditResult(document.copy(items = updated, checklistMode = updated.isNotEmpty()), null, updated.isEmpty())
         }
-        // Demotion is represented by clearing checklist mode while preserving the text and marks.
-        val updated = document.items.toMutableList().apply { removeAt(index) }
+        // Demote to a plain paragraph node; retain text and inline formatting losslessly.
+        val updated = document.items.toMutableList().apply {
+            this[index] = current.copy(isChecklistItem = false)
+        }
         return TaskEditResult(
             document.copy(items = updated, checklistMode = false),
             null,
@@ -118,6 +121,7 @@ object EditorDocumentCodec {
             append(encodeText(item.id)).append('|')
             append(if (item.checked) "1" else "0").append('|')
             append(encodeText(item.text)).append('|')
+            append(if (item.isChecklistItem) "1" else "0").append('|')
             append(item.formatting.joinToString(";") { range ->
                 "${range.start},${range.end},${encodeText(range.kind)}"
             })
@@ -128,9 +132,9 @@ object EditorDocumentCodec {
     private fun decodeTasks(raw: String): TaskListDocument {
         val lines = raw.split('\n')
         val items = lines.drop(1).filter { it.isNotEmpty() }.map { line ->
-            val fields = line.split('|', limit = 4)
-            require(fields.size == 4) { "Corrupt AKI task item" }
-            val formatting = fields[3].split(';').filter { it.isNotEmpty() }.map { encoded ->
+            val fields = line.split('|', limit = 5)
+            require(fields.size == 5) { "Corrupt AKI task item" }
+            val formatting = fields[4].split(';').filter { it.isNotEmpty() }.map { encoded ->
                 val parts = encoded.split(',', limit = 3)
                 require(parts.size == 3) { "Corrupt AKI inline formatting range" }
                 InlineFormatRange(parts[0].toInt(), parts[1].toInt(), decodeText(parts[2]))
@@ -139,6 +143,7 @@ object EditorDocumentCodec {
                 id = decodeText(fields[0]),
                 checked = fields[1] == "1",
                 text = decodeText(fields[2]),
+                isChecklistItem = fields[3] == "1",
                 formatting = formatting,
             )
         }
