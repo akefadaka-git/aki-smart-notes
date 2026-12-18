@@ -2,7 +2,7 @@ name: Android validation
 
 on:
   push:
-    branches: [main, "a2/**"]
+    branches: [main, "a2/**", "a3/**"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -68,7 +68,7 @@ jobs:
         run: ./gradlew --no-daemon clean test lint assembleDebug
 
       - name: Upload debug APK and validation reports
-        if: success()
+        if: always()
         uses: actions/upload-artifact@v6
         with:
           name: aki-smart-notes-debug-${{ steps.source.outputs.sha }}
