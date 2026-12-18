@@ -65,8 +65,8 @@ fun EditorScreen(
     var title by remember(noteId) { mutableStateOf(noteTitle) }
     var collectionId by remember(noteId) { mutableStateOf(selectedCollectionId) }
     var attachments by remember(noteId) { mutableStateOf(initialAttachments) }
-    var documentSeed by remember(noteId) { mutableStateOf(EditorDocumentCodec.decode(initialDocumentJson).richTextJson) }
-    var taskDocument by remember(noteId) { mutableStateOf(EditorDocumentCodec.decode(initialDocumentJson).tasks) }
+    var documentSeed by remember(noteId) { mutableStateOf(AkiTextKitCompatibilityBridge.decode(initialDocumentJson).richTextJson) }
+    var taskDocument by remember(noteId) { mutableStateOf(AkiTextKitCompatibilityBridge.decode(initialDocumentJson).tasks) }
     var hydrated by remember(noteId) { mutableStateOf(false) }
     var saveState by remember(noteId) { mutableStateOf("Saved on this device") }
     var attachmentOpenError by remember(noteId) { mutableStateOf<String?>(null) }
@@ -98,7 +98,7 @@ fun EditorScreen(
                     if (contentUri != null && attachment.mimeType.startsWith("image/")) {
                         val raw = JSONObject()
                             .put("type", "image")
-                            .put("attrs", JSONObject().put("url", contentUri).put("name", attachment.displayName))
+                            .put("attrs", JSONObject().put("url", contentUri).put("name", attachment.displayName).put("attachmentId", attachment.id).put("mimeType", attachment.mimeType))
                             .toString()
                         editorState.insertEmbed(IMAGE_EMBED_TYPE, raw, attachment.displayName)
                     }
@@ -125,12 +125,12 @@ fun EditorScreen(
     }
 
     val currentJson = editorState.toJson()
-    val serializedDocument = EditorDocumentCodec.encode(EditorDocumentEnvelope(currentJson, taskDocument))
+    val serializedDocument = AkiTextKitCompatibilityBridge.encode(currentJson, taskDocument)
     LaunchedEffect(noteId, editorState) {
         var previous = EditorSnapshot(
             title = title,
             markdown = editorState.toMarkdown(),
-            json = EditorDocumentCodec.encode(EditorDocumentEnvelope(editorState.toJson(), taskDocument)),
+            json = AkiTextKitCompatibilityBridge.encode(editorState.toJson(), taskDocument),
             collectionId = collectionId,
             attachments = attachments,
         )
@@ -145,7 +145,7 @@ fun EditorScreen(
             EditorSnapshot(
                 title = title,
                 markdown = editorState.toMarkdown(),
-                json = EditorDocumentCodec.encode(EditorDocumentEnvelope(editorState.toJson(), taskDocument)),
+                json = AkiTextKitCompatibilityBridge.encode(editorState.toJson(), taskDocument),
                 collectionId = collectionId,
                 attachments = attachments,
             )
@@ -299,7 +299,7 @@ fun EditorScreen(
                                             "",
                                         )
                                         if (cleaned != originalJson) documentSeed = cleaned
-                                        val updatedDocument = EditorDocumentCodec.encode(EditorDocumentEnvelope(cleaned, taskDocument))
+                                        val updatedDocument = AkiTextKitCompatibilityBridge.encode(cleaned, taskDocument)
                                         onRemoveAttachment(attachment)
                                         val remainingAttachments = attachments.filterNot { it.id == attachment.id }
                                         attachments = remainingAttachments
