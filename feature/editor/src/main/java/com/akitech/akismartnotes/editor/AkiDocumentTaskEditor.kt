@@ -16,6 +16,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -58,7 +63,18 @@ internal fun AkiDocumentTaskEditor(
                         field = next
                         onTextChange(task.id, previous, next.text, next.selection.start)
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).onKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                        when {
+                            event.key == Key.Enter -> {
+                                if (field.selection.collapsed) onEnter(task.id, field.selection.start)
+                                true
+                            }
+                            event.key == Key.Backspace && field.selection.collapsed && field.selection.start == 0 ->
+                                onBackspace(task.id, field.selection.start)
+                            else -> false
+                        }
+                    },
                     singleLine = false,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = if (task.checked) MaterialTheme.colorScheme.onSurfaceVariant
