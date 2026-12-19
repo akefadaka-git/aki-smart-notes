@@ -67,7 +67,8 @@ class AkiDocumentPersistenceTest {
     @Test fun engineDrivenChecklistEditsPersistWithStableIdsAndOpaqueTextKitPayload() {
         val rich = complexTextKit
         val legacy = AkiTextKitCompatibilityBridge.encode(rich, TaskListDocument())
-        val migrated = AkiLegacyDocumentAdapter.migrate(legacy)
+        // bridge.encode returns the versioned AKI persistence format; read it through the persistence codec.
+        val migrated = AkiDocumentPersistence.read(legacy)
         val paragraph = AkiParagraphBlock(id = "insertion-point", text = "Notes")
         val seeded = migrated.copy(
             document = AkiDocument(migrated.document.blocks + paragraph),
