@@ -66,7 +66,16 @@ fun EditorScreen(
     var collectionId by remember(noteId) { mutableStateOf(selectedCollectionId) }
     var attachments by remember(noteId) { mutableStateOf(initialAttachments) }
     var documentSeed by remember(noteId) { mutableStateOf(AkiTextKitCompatibilityBridge.decode(initialDocumentJson).richTextJson) }
-    var taskDocument by remember(noteId) { mutableStateOf(AkiTextKitCompatibilityBridge.decode(initialDocumentJson).tasks) }
+    val initialAkiSnapshot = remember(noteId) {
+        val migrated = AkiLegacyDocumentAdapter.migrate(initialDocumentJson)
+        if (migrated.document.blocks.any { it is AkiParagraphBlock || it is AkiTaskBlock }) migrated
+        else {
+            val paragraph = AkiParagraphBlock()
+            migrated.copy(document = AkiDocument(migrated.document.blocks + paragraph), caret = AkiCaret(paragraph.id, 0))
+        }
+    }
+    var akiSnapshot by remember(noteId) { mutableStateOf(initialAkiSnapshot) }
+    val akiEngine = remember(noteId) { AkiDocumentEngine(initialAkiSnapshot) }
     var hydrated by remember(noteId) { mutableStateOf(false) }
     var saveState by remember(noteId) { mutableStateOf("Saved on this device") }
     var attachmentOpenError by remember(noteId) { mutableStateOf<String?>(null) }
@@ -125,19 +134,19 @@ fun EditorScreen(
     }
 
     val currentJson = editorState.toJson()
-    val serializedDocument = AkiTextKitCompatibilityBridge.encode(currentJson, taskDocument)
+    val taskProjection = AkiTextKitCompatibilityBridge.toEditorEnvelope(akiSnapshot).tasks
+    val serializedDocument = AkiTextKitCompatibilityBridge.encode(currentJson, taskProjection)
     LaunchedEffect(noteId, editorState) {
         var previous = EditorSnapshot(
             title = title,
             markdown = editorState.toMarkdown(),
-            json = AkiTextKitCompatibilityBridge.encode(editorState.toJson(), taskDocument),
+            json = AkiTextKitCompatibilityBridge.encode(editorState.toJson(), AkiTextKitCompatibilityBridge.toEditorEnvelope(akiSnapshot).tasks),
             collectionId = collectionId,
             attachments = attachments,
         )
         snapshotFlow {
-            // Task rows use a separate Compose state model from TextKit. Reading it here
-            // makes checkbox/text edits participate in the same debounced autosave stream.
-            taskDocument
+            // AKI's ordered document snapshot is the authoritative source for task mutations.
+            akiSnapshot
             editorState.textFieldValue.text
             editorState.lastMarks
             editorState.lastListItem
@@ -145,7 +154,7 @@ fun EditorScreen(
             EditorSnapshot(
                 title = title,
                 markdown = editorState.toMarkdown(),
-                json = AkiTextKitCompatibilityBridge.encode(editorState.toJson(), taskDocument),
+                json = AkiTextKitCompatibilityBridge.encode(editorState.toJson(), AkiTextKitCompatibilityBridge.toEditorEnvelope(akiSnapshot).tasks),
                 collectionId = collectionId,
                 attachments = attachments,
             )
@@ -217,12 +226,40 @@ fun EditorScreen(
                 TextButton(onClick = { editorState.applyHeading(1) }) { Text("H1") }
                 TextButton(onClick = { editorState.applyHeading(2) }) { Text("H2") }
                 TextButton(onClick = {
-                    taskDocument = TaskListEditorEngine.insert(taskDocument).document
+                    val paragraph = akiEngine.snapshot.document.blocks.filterIsInstance<AkiParagraphBlock>().lastOrNull()
+                    if (paragraph != null) {
+                        akiEngine.setCaret(paragraph.id, paragraph.text.length)
+                        val result = akiEngine.insertChecklistAtCaret()
+                        if (result.changed) akiSnapshot = result.snapshot
+                    }
                 }) { Text("Checklist") }
             }
-            InteractiveTaskList(
-                document = taskDocument,
-                onDocumentChange = { taskDocument = it },
+            AkiDocumentTaskEditor(
+                snapshot = akiSnapshot,
+                onTextChange = { blockId, oldText, newText, selectionStart ->
+                    var prefix = 0
+                    while (prefix < oldText.length && prefix < newText.length && oldText[prefix] == newText[prefix]) prefix++
+                    var oldEnd = oldText.length
+                    var newEnd = newText.length
+                    while (oldEnd > prefix && newEnd > prefix && oldText[oldEnd - 1] == newText[newEnd - 1]) { oldEnd--; newEnd-- }
+                    akiEngine.setCaret(blockId, selectionStart.coerceIn(0, newText.length))
+                    akiEngine.replaceText(blockId, prefix, oldEnd, newText.substring(prefix, newEnd))
+                    akiEngine.setCaret(blockId, selectionStart.coerceIn(0, newText.length))
+                    akiSnapshot = akiEngine.snapshot
+                },
+                onToggle = { blockId ->
+                    akiSnapshot = akiEngine.toggleTask(blockId).snapshot
+                },
+                onEnter = { blockId, cursor ->
+                    akiEngine.setCaret(blockId, cursor)
+                    akiSnapshot = akiEngine.enter(blockId).snapshot
+                },
+                onBackspace = { blockId, cursor ->
+                    akiEngine.setCaret(blockId, cursor)
+                    val result = akiEngine.backspaceAtTaskStart(blockId)
+                    if (result.changed) akiSnapshot = result.snapshot
+                    result.changed
+                },
             )
             Surface(
                 modifier = Modifier.fillMaxWidth().weight(1f),
