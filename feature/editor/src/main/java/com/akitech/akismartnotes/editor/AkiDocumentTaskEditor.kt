@@ -40,22 +40,25 @@ internal fun AkiDocumentTaskEditor(
     onBackspace: (String, Int) -> Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val tasks = snapshot.document.blocks.filterIsInstance<AkiTaskBlock>()
-    if (tasks.isEmpty()) return
+    val editableBlocks = snapshot.document.blocks.filter { it is AkiParagraphBlock || it is AkiTaskBlock }
+    if (editableBlocks.isEmpty()) return
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        tasks.forEach { task ->
-            var field by remember(task.id) {
-                mutableStateOf(TextFieldValue(task.text, TextRange(task.text.length)))
+        editableBlocks.forEach { block ->
+            val task = block as? AkiTaskBlock
+            var field by remember(block.id) {
+                mutableStateOf(TextFieldValue(block.text, TextRange(block.text.length)))
             }
-            LaunchedEffect(task.text) {
-                if (field.text != task.text) field = TextFieldValue(task.text, TextRange(task.text.length))
+            LaunchedEffect(block.text) {
+                if (field.text != block.text) field = TextFieldValue(block.text, TextRange(block.text.length))
             }
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Checkbox(checked = task.checked, onCheckedChange = { onToggle(task.id) })
+                if (task != null) {
+                    Checkbox(checked = task.checked, onCheckedChange = { onToggle(task.id) })
+                }
                 BasicTextField(
                     value = field,
                     onValueChange = { next ->
@@ -66,23 +69,23 @@ internal fun AkiDocumentTaskEditor(
                     modifier = Modifier.weight(1f).onKeyEvent { event ->
                         if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                         when {
-                            event.key == Key.Enter -> {
-                                if (field.selection.collapsed) onEnter(task.id, field.selection.start)
+                            event.key == Key.Enter && task != null && field.selection.collapsed -> {
+                                onEnter(task.id, field.selection.start)
                                 true
                             }
-                            event.key == Key.Backspace && field.selection.collapsed && field.selection.start == 0 ->
+                            event.key == Key.Backspace && task != null && field.selection.collapsed && field.selection.start == 0 ->
                                 onBackspace(task.id, field.selection.start)
                             else -> false
                         }
                     },
                     singleLine = false,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = if (task.checked) MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (task?.checked == true) MaterialTheme.colorScheme.onSurfaceVariant
                         else MaterialTheme.colorScheme.onSurface,
                     ),
                     decorationBox = { inner ->
                         if (field.text.isEmpty()) {
-                            Text("Task", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if (task != null) "Task" else "Text", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         inner()
                     },
