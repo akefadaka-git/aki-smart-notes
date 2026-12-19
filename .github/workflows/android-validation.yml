@@ -72,12 +72,19 @@ jobs:
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
-          api-level: 35
-          target: google_apis
+          api-level: 30
+          target: default
           arch: x86_64
           profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2
           disable-animations: true
-          script: ./gradlew --no-daemon connectedDebugAndroidTest
+          script: |
+            set -euo pipefail
+            adb devices -l
+            SDK_LEVEL="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+            echo "Emulator API level: ${SDK_LEVEL}"
+            test "${SDK_LEVEL}" = "30"
+            ./gradlew --no-daemon connectedDebugAndroidTest
 
       - name: Upload debug APK and validation reports
         if: always()
