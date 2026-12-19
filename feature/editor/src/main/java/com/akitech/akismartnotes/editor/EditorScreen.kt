@@ -68,7 +68,7 @@ fun EditorScreen(
     var documentSeed by remember(noteId) { mutableStateOf(AkiTextKitCompatibilityBridge.decode(initialDocumentJson).richTextJson) }
     val initialAkiSnapshot = remember(noteId) {
         val migrated = AkiLegacyDocumentAdapter.migrate(initialDocumentJson)
-        if (migrated.document.blocks.any { it is AkiParagraphBlock || it is AkiTaskBlock }) migrated
+        if (migrated.document.blocks.any { it is AkiParagraphBlock }) migrated
         else {
             val paragraph = AkiParagraphBlock()
             migrated.copy(document = AkiDocument(migrated.document.blocks + paragraph), caret = AkiCaret(paragraph.id, 0))
@@ -336,7 +336,7 @@ fun EditorScreen(
                                             "",
                                         )
                                         if (cleaned != originalJson) documentSeed = cleaned
-                                        val updatedDocument = AkiTextKitCompatibilityBridge.encode(cleaned, taskDocument)
+                                        val updatedDocument = AkiTextKitCompatibilityBridge.encode(cleaned, AkiTextKitCompatibilityBridge.toEditorEnvelope(akiSnapshot).tasks)
                                         onRemoveAttachment(attachment)
                                         val remainingAttachments = attachments.filterNot { it.id == attachment.id }
                                         attachments = remainingAttachments
