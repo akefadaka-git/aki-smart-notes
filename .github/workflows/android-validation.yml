@@ -80,10 +80,31 @@ jobs:
           disable-animations: true
           script: |
             set -euo pipefail
+            echo "Waiting for a responsive API 30 emulator..."
+            READY=false
+            for attempt in $(seq 1 36); do
+              DEVICE_STATE="$(adb devices | awk '$1 == "emulator-5554" { print $2 }')"
+              SDK_LEVEL="$(timeout 15s adb -s emulator-5554 shell 'getprop ro.build.version.sdk' 2>/dev/null | tr -d '\r[:space:]' || true)"
+              BOOT_COMPLETED="$(timeout 15s adb -s emulator-5554 shell 'getprop sys.boot_completed' 2>/dev/null | tr -d '\r[:space:]' || true)"
+              echo "Emulator readiness attempt ${attempt}/36: state=${DEVICE_STATE:-unknown}, api=${SDK_LEVEL:-unavailable}, boot=${BOOT_COMPLETED:-unavailable}"
+              if [ "${DEVICE_STATE}" = "device" ] && [ "${SDK_LEVEL}" = "30" ] && [ "${BOOT_COMPLETED}" = "1" ]; then
+                READY=true
+                break
+              fi
+              adb reconnect offline || true
+              sleep 5
+            done
+            if [ "${READY}" != "true" ]; then
+              echo "::error::Emulator did not become ADB-responsive on API 30."
+              adb devices -l || true
+              adb -s emulator-5554 get-state || true
+              timeout 15s adb -s emulator-5554 shell 'getprop ro.build.version.sdk' || true
+              timeout 15s adb -s emulator-5554 shell 'getprop sys.boot_completed' || true
+              adb -s emulator-5554 logcat -d -t 200 || true
+              exit 1
+            fi
+            echo "Verified emulator API level: ${SDK_LEVEL}"
             adb devices -l
-            SDK_LEVEL="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
-            echo "Emulator API level: ${SDK_LEVEL}"
-            test "${SDK_LEVEL}" = "30"
             ./gradlew --no-daemon connectedDebugAndroidTest
 
       - name: Upload debug APK and validation reports
