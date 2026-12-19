@@ -73,7 +73,7 @@ internal fun AkiDocumentTaskEditor(
                     onValueChange = { next ->
                         val previous = field.text
                         field = next
-                        onTextChange(task.id, previous, next.text, next.selection.start)
+                        onTextChange(block.id, previous, next.text, next.selection.start)
                     },
                     modifier = Modifier.weight(1f)
                         .focusRequester(focusRequesters.getValue(block.id))
