@@ -64,4 +64,35 @@ class AkiDocumentPersistenceTest {
         val original = AkiEditorSnapshot(AkiDocument(listOf(paragraph)), AkiCaret("p", 5))
         assertEquals(original, AkiDocumentPersistence.read(AkiDocumentPersistence.write(original)))
     }
+    @Test fun engineDrivenChecklistEditsPersistWithStableIdsAndOpaqueTextKitPayload() {
+        val rich = complexTextKit
+        val legacy = AkiTextKitCompatibilityBridge.encode(rich, TaskListDocument())
+        val migrated = AkiLegacyDocumentAdapter.migrate(legacy)
+        val paragraph = AkiParagraphBlock(id = "insertion-point", text = "Notes")
+        val seeded = migrated.copy(
+            document = AkiDocument(migrated.document.blocks + paragraph),
+            caret = AkiCaret(paragraph.id, paragraph.text.length),
+        )
+        val engine = AkiDocumentEngine(seeded)
+
+        val inserted = engine.insertChecklistAtCaret()
+        val task = inserted.snapshot.document.blocks.filterIsInstance<AkiTaskBlock>().single()
+        engine.setCaret(task.id, 0)
+        engine.replaceText(task.id, 0, 0, "Review draft")
+        engine.toggleTask(task.id)
+
+        val durable = AkiDocumentPersistence.write(engine.snapshot)
+        val reopened = AkiDocumentPersistence.read(durable)
+        val projection = AkiTextKitCompatibilityBridge.toEditorEnvelope(reopened)
+
+        assertEquals(rich, projection.richTextJson)
+        assertEquals("Review draft", projection.tasks.items.first { it.id == task.id }.text)
+        assertTrue(projection.tasks.items.first { it.id == task.id }.checked)
+        assertEquals(task.id, projection.tasks.items.first { it.id == task.id }.id)
+        assertTrue(engine.undo())
+        assertTrue(!(engine.snapshot.document.blocks.filterIsInstance<AkiTaskBlock>().single().checked))
+        assertTrue(engine.redo())
+        assertTrue(engine.snapshot.document.blocks.filterIsInstance<AkiTaskBlock>().single().checked)
+    }
+
 }
