@@ -225,6 +225,14 @@ fun EditorScreen(
             ) {
                 TextButton(onClick = { editorState.applyHeading(1) }) { Text("H1") }
                 TextButton(onClick = { editorState.applyHeading(2) }) { Text("H2") }
+                TextButton(
+                    onClick = { if (akiEngine.undo()) akiSnapshot = akiEngine.snapshot },
+                    enabled = akiEngine.canUndo,
+                ) { Text("Undo task") }
+                TextButton(
+                    onClick = { if (akiEngine.redo()) akiSnapshot = akiEngine.snapshot },
+                    enabled = akiEngine.canRedo,
+                ) { Text("Redo task") }
                 TextButton(onClick = {
                     val paragraph = akiEngine.snapshot.document.blocks.filterIsInstance<AkiParagraphBlock>().lastOrNull()
                     if (paragraph != null) {
