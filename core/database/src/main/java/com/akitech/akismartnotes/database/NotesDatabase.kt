@@ -7,7 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [NoteEntity::class, CollectionEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class NotesDatabase : RoomDatabase() {
@@ -41,6 +41,13 @@ abstract class NotesDatabase : RoomDatabase() {
         val MIGRATION_3_4: Migration = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE notes ADD COLUMN attachmentsJson TEXT NOT NULL DEFAULT '[]'")
+            }
+        }
+
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Keep legacy Markdown body intact; the editor upgrades notes lazily on first edit.
+                db.execSQL("ALTER TABLE notes ADD COLUMN richDocumentJson TEXT")
             }
         }
     }

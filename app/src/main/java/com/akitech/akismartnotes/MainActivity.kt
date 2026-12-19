@@ -1,12 +1,22 @@
 package com.akitech.akismartnotes
 
 import android.os.Bundle
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.content.Intent
 import android.content.ActivityNotFoundException
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
+import androidx.biometric.AuthenticationRequest
+import androidx.biometric.AuthenticationResult
+import androidx.biometric.AuthenticationResultCallback
+import androidx.biometric.BiometricPrompt
+import androidx.biometric.AuthenticationRequest.Biometric
+import androidx.biometric.AuthenticationRequest.Companion.biometricRequest
+import androidx.biometric.registerForAuthenticationResult
 import androidx.activity.compose.setContent
 import androidx.core.content.FileProvider
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,11 +29,14 @@ import androidx.room.Room
 import com.akitech.akismartnotes.core.domain.model.Note
 import com.akitech.akismartnotes.core.domain.model.NoteCollection
 import com.akitech.akismartnotes.core.domain.model.NoteAttachment
+import com.akitech.akismartnotes.core.domain.model.VaultNote
 import com.akitech.akismartnotes.database.CollectionEntity
 import com.akitech.akismartnotes.database.NoteEntity
 import com.akitech.akismartnotes.database.NotesDatabase
 import com.akitech.akismartnotes.designsystem.AkiSmartNotesTheme
 import com.akitech.akismartnotes.notes.NotesHomeScreen
+import com.akitech.akismartnotes.vault.VaultCryptoManager
+import com.akitech.akismartnotes.vault.VaultStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,17 +48,67 @@ import org.json.JSONObject
 import java.io.File
 import java.time.Instant
 import java.util.UUID
+import javax.crypto.Cipher
 
 class MainActivity : ComponentActivity() {
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val vaultCrypto by lazy { VaultCryptoManager(this) }
+    private val vaultStorage by lazy { VaultStorage(this, vaultCrypto) }
+    private val lockHandler = Handler(Looper.getMainLooper())
+    private val delayedVaultLock = Runnable { lockVaultNow() }
+
+    private var vaultConfigured by mutableStateOf(false)
+    private var vaultUnlocked by mutableStateOf(false)
+    private var vaultNotes by mutableStateOf(emptyList<VaultNote>())
+    private var vaultError by mutableStateOf<String?>(null)
+    private var pendingVaultAction: ((Cipher) -> Unit)? = null
+
+    private val vaultAuthLauncher = registerForAuthenticationResult(
+        object : AuthenticationResultCallback {
+            override fun onAuthResult(result: AuthenticationResult) {
+                when (result) {
+                    is AuthenticationResult.Success -> {
+                        val action = pendingVaultAction
+                        pendingVaultAction = null
+                        val cipher = result.crypto?.cipher
+                        if (action == null || cipher == null) {
+                            vaultError = "Authentication completed without a usable vault key."
+                            lockVaultNow()
+                        } else {
+                            runCatching { action(cipher) }.onFailure { error ->
+                                lockVaultNow()
+                                vaultError = error.message?.takeIf(String::isNotBlank)
+                                    ?: "Unable to unlock the secure vault. The Keystore key may have been invalidated."
+                            }
+                        }
+                    }
+                    is AuthenticationResult.Error -> {
+                        pendingVaultAction = null
+                        lockVaultNow()
+                        vaultError = result.errString.toString()
+                    }
+                    is AuthenticationResult.CustomFallbackSelected -> {
+                        pendingVaultAction = null
+                        lockVaultNow()
+                        vaultError = "Vault authentication was not completed."
+                    }
+                }
+            }
+
+            override fun onAuthAttemptFailed() {
+                // The system prompt remains visible for another biometric attempt.
+            }
+        },
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        vaultConfigured = vaultCrypto.isConfigured
         val database = Room.databaseBuilder(
             applicationContext,
             NotesDatabase::class.java,
             "aki-smart-notes.db",
-        ).addMigrations(NotesDatabase.MIGRATION_1_2, NotesDatabase.MIGRATION_2_3, NotesDatabase.MIGRATION_3_4).build()
+        ).addMigrations(NotesDatabase.MIGRATION_1_2, NotesDatabase.MIGRATION_2_3, NotesDatabase.MIGRATION_3_4, NotesDatabase.MIGRATION_4_5).build()
         val noteDao = database.noteDao()
         val collectionDao = database.collectionDao()
         var notes by mutableStateOf(emptyList<Note>())
@@ -81,6 +144,16 @@ class MainActivity : ComponentActivity() {
                         },
                         onAddAttachment = { note, uri ->
                             withContext(Dispatchers.IO) { copyAttachment(note.id, uri) }
+                        },
+                        onAttachmentContentUri = { attachment ->
+                            runCatching {
+                                val file = File(filesDir, attachment.relativePath).canonicalFile
+                                FileProvider.getUriForFile(
+                                    this@MainActivity,
+                                    applicationContext.packageName + ".fileprovider",
+                                    file,
+                                ).toString()
+                            }.getOrNull()
                         },
                         onRemoveAttachment = { _, attachment ->
                             withContext(Dispatchers.IO) { File(filesDir, attachment.relativePath).delete() }
@@ -143,13 +216,171 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         },
+                        vaultConfigured = vaultConfigured,
+                        vaultUnlocked = vaultUnlocked,
+                        vaultNotes = vaultNotes,
+                        vaultError = vaultError,
+                        onCreateVault = ::startVaultSetup,
+                        onUnlockVault = ::startVaultUnlock,
+                        onLockVault = ::lockVaultNow,
+                        onSaveVaultNote = { note ->
+                            runCatching {
+                                val loaded = withContext(Dispatchers.IO) {
+                                    vaultStorage.saveNote(note)
+                                    vaultStorage.listNotes()
+                                }
+                                vaultNotes = loaded
+                                vaultError = null
+                            }.onFailure { vaultError = it.message ?: "Unable to save secure note." }
+                        },
+                        onDeleteVaultNote = { note ->
+                            runCatching {
+                                val loaded = withContext(Dispatchers.IO) {
+                                    vaultStorage.deleteNote(note.id)
+                                    vaultStorage.listNotes()
+                                }
+                                vaultNotes = loaded
+                                vaultError = null
+                            }.onFailure { vaultError = it.message ?: "Unable to delete secure note." }
+                        },
+                        onAddVaultAttachment = { note, uri ->
+                            runCatching {
+                                val updated = withContext(Dispatchers.IO) {
+                                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                                        ?: error("Unable to read the selected file.")
+                                    try {
+                                        vaultStorage.addAttachment(
+                                            noteId = note.id,
+                                            displayName = queryDisplayName(uri),
+                                            mimeType = contentResolver.getType(uri) ?: "application/octet-stream",
+                                            bytes = bytes,
+                                        )
+                                    } finally {
+                                        bytes.fill(0)
+                                    }
+                                }
+                                vaultNotes = withContext(Dispatchers.IO) { vaultStorage.listNotes() }
+                                vaultError = null
+                                updated
+                            }.getOrElse {
+                                vaultError = it.message ?: "Unable to encrypt the selected attachment."
+                                null
+                            }
+                        },
+                        onRemoveVaultAttachment = { note, attachmentId ->
+                            runCatching {
+                                val updated = withContext(Dispatchers.IO) {
+                                    vaultStorage.removeAttachment(note, attachmentId)
+                                }
+                                vaultNotes = withContext(Dispatchers.IO) { vaultStorage.listNotes() }
+                                vaultError = null
+                                updated
+                            }.getOrElse {
+                                vaultError = it.message ?: "Unable to remove encrypted attachment."
+                                null
+                            }
+                        },
                     )
                 }
             }
         }
     }
 
+    private fun startVaultSetup() {
+        runCatching {
+            val cipher = vaultCrypto.prepareCreateCipher()
+            pendingVaultAction = { authenticatedCipher ->
+                if (vaultCrypto.completeCreate(authenticatedCipher)) {
+                    vaultConfigured = true
+                    vaultUnlocked = true
+                    vaultError = null
+                    refreshVaultNotes()
+                } else {
+                    error("Unable to initialize the secure vault.")
+                }
+            }
+            vaultAuthLauncher.launch(buildVaultAuthRequest(cipher, creating = true))
+        }.onFailure {
+            pendingVaultAction = null
+            lockVaultNow()
+            vaultError = it.message ?: "Unable to prepare secure vault creation."
+        }
+    }
+
+    private fun startVaultUnlock() {
+        runCatching {
+            val cipher = vaultCrypto.prepareUnlockCipher()
+            pendingVaultAction = { authenticatedCipher ->
+                if (vaultCrypto.completeUnlock(authenticatedCipher)) {
+                    vaultConfigured = true
+                    vaultUnlocked = true
+                    vaultError = null
+                    refreshVaultNotes()
+                } else {
+                    error("Unable to unlock the secure vault.")
+                }
+            }
+            vaultAuthLauncher.launch(buildVaultAuthRequest(cipher, creating = false))
+        }.onFailure {
+            pendingVaultAction = null
+            lockVaultNow()
+            vaultError = it.message ?: "Unable to prepare vault authentication."
+        }
+    }
+
+    private fun buildVaultAuthRequest(cipher: Cipher, creating: Boolean): AuthenticationRequest {
+        val title = if (creating) "Create AKI Secure Vault" else "Unlock AKI Secure Vault"
+        val subtitle = "Authenticate to protect your encrypted private notes and files."
+        val cryptoObject = BiometricPrompt.CryptoObject(cipher)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            biometricRequest(title, Biometric.Fallback.DeviceCredential) {
+                setSubtitle(subtitle)
+                setMinStrength(Biometric.Strength.Class3(cryptoObject))
+                setIsConfirmationRequired(false)
+            }
+        } else {
+            biometricRequest(title) {
+                setSubtitle(subtitle)
+                setMinStrength(Biometric.Strength.Class3(cryptoObject))
+                setIsConfirmationRequired(false)
+            }
+        }
+    }
+
+    private fun refreshVaultNotes() {
+        activityScope.launch {
+            runCatching { withContext(Dispatchers.IO) { vaultStorage.listNotes() } }
+                .onSuccess { vaultNotes = it; vaultError = null }
+                .onFailure { lockVaultNow(); vaultError = it.message ?: "Unable to read secure vault data." }
+        }
+    }
+
+    private fun lockVaultNow() {
+        vaultCrypto.lock()
+        vaultUnlocked = false
+        vaultNotes = emptyList()
+    }
+
+    private fun queryDisplayName(uri: Uri): String {
+        return contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            ?.takeIf { it.isNotBlank() }
+            ?: "secure-attachment"
+    }
+
+    override fun onStart() {
+        super.onStart()
+        lockHandler.removeCallbacks(delayedVaultLock)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        lockHandler.postDelayed(delayedVaultLock, 15_000L)
+    }
+
     override fun onDestroy() {
+        lockHandler.removeCallbacks(delayedVaultLock)
+        lockVaultNow()
         activityScope.cancel()
         super.onDestroy()
     }
@@ -165,6 +396,7 @@ private fun NoteEntity.toDomain() = Note(
     isArchived = isArchived,
     isDeleted = isDeleted,
     attachments = attachmentsJson.toAttachments(),
+    richDocumentJson = richDocumentJson,
 )
 
 private fun Note.toEntity() = NoteEntity(
@@ -177,6 +409,7 @@ private fun Note.toEntity() = NoteEntity(
     isArchived = isArchived,
     isDeleted = isDeleted,
     attachmentsJson = attachments.toAttachmentsJson(),
+    richDocumentJson = richDocumentJson,
 )
 
 private fun CollectionEntity.toDomain() = NoteCollection(

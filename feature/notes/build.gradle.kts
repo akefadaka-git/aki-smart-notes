@@ -22,6 +22,8 @@ dependencies {
     implementation(project(":feature:editor"))
     implementation(project(":feature:settings"))
     implementation(platform(libs.androidx.compose.bom))
+    // Constrain the transitive TextKit/Ktor runtime used by this module's Android-test variant.
+    implementation(platform("io.ktor:ktor-bom:3.2.1"))
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.tooling.preview)

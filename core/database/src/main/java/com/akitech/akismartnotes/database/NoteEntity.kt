@@ -15,4 +15,5 @@ data class NoteEntity(
     @ColumnInfo(defaultValue = "0") val isArchived: Boolean = false,
     @ColumnInfo(defaultValue = "0") val isDeleted: Boolean = false,
     @ColumnInfo(defaultValue = "'[]'") val attachmentsJson: String = "[]",
+    val richDocumentJson: String? = null,
 )

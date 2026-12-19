@@ -22,4 +22,6 @@ data class Note(
     val isDeleted: Boolean = false,
     val syncVersion: Long = 0L,
     val attachments: List<NoteAttachment> = emptyList(),
+    /** Lossless structured rich-text document JSON; null means legacy Markdown content. */
+    val richDocumentJson: String? = null,
 )

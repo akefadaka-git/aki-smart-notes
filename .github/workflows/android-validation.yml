@@ -2,7 +2,7 @@ name: Android validation
 
 on:
   push:
-    branches: [main, "a2/**"]
+    branches: [main, "a2/**", "a3/**"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-validation-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: android-validation-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -67,14 +67,29 @@ jobs:
       - name: Run unit tests, lint, and debug assembly
         run: ./gradlew --no-daemon clean test lint assembleDebug
 
+      - name: Run Room process-restart instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2
+          disable-animations: true
+          script: bash .github/scripts/wait-for-emulator.sh && ./gradlew --no-daemon :app:connectedDebugAndroidTest
+
       - name: Upload debug APK and validation reports
-        if: success()
+        if: always()
         uses: actions/upload-artifact@v6
         with:
           name: aki-smart-notes-debug-${{ steps.source.outputs.sha }}
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             **/build/test-results/test*/TEST-*.xml
+            app/build/outputs/androidTest-results/connected/**/*.xml
+            app/build/reports/androidTests/connected/**
             **/build/reports/lint-results*
           if-no-files-found: warn
           retention-days: 14
@@ -92,4 +107,5 @@ jobs:
             echo "- Result: ${JOB_STATUS}"
             echo "- Toolchain: JDK 17 / Gradle Wrapper 9.6.0 / AGP 9.4.0 / Kotlin 2.5.0"
             echo "- Tasks: clean test lint assembleDebug"
+            echo "- Instrumentation task: :app:connectedDebugAndroidTest (app module only)"
           } >> "${GITHUB_STEP_SUMMARY}"

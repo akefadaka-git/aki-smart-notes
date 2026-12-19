@@ -26,6 +26,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,15 +39,27 @@ import com.akitech.akismartnotes.core.domain.model.Note
 import com.akitech.akismartnotes.core.domain.model.NoteCollection
 import com.akitech.akismartnotes.core.domain.model.NoteAttachment
 import com.akitech.akismartnotes.core.domain.model.NoteLifecycle
+import com.akitech.akismartnotes.core.domain.model.VaultNote
 import com.akitech.akismartnotes.editor.EditorScreen
+import com.akitech.akismartnotes.designsystem.AkiPageHeader
+import com.akitech.akismartnotes.designsystem.AkiConfirmDialog
+import com.akitech.akismartnotes.designsystem.AkiBarChartCard
+import com.akitech.akismartnotes.designsystem.AkiChartEntry
+import com.akitech.akismartnotes.designsystem.AkiStatCard
+import com.akitech.akismartnotes.designsystem.AkiSectionCard
 import com.akitech.akismartnotes.settings.SettingsScreen
+import com.akitech.akismartnotes.settings.VaultScreen
 import java.text.DateFormat
 import java.time.Instant
 import java.util.Date
 import java.util.UUID
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.TextStyle
+import java.util.Locale
 
 private enum class MainTab(val label: String, val glyph: String) {
-    Home("Home", "⌂"), Notes("Notes", "▤"), Collections("Collections", "▦"), Settings("Settings", "⚙")
+    Home("Home", "⌂"), Notes("Notes", "▤"), Collections("Collections", "▦"), Vault("Vault", "◇"), Settings("Settings", "⚙")
 }
 
 private enum class NoteView(val label: String) {
@@ -65,13 +78,30 @@ fun NotesHomeScreen(
     onSaveNote: (Note) -> Unit,
     onDeleteNote: (Note) -> Unit,
     onAddAttachment: suspend (Note, Uri) -> NoteAttachment?,
+    onAttachmentContentUri: (NoteAttachment) -> String?,
     onRemoveAttachment: suspend (Note, NoteAttachment) -> Unit,
     onLoadAttachmentImage: suspend (NoteAttachment) -> Bitmap?,
     onOpenAttachment: (NoteAttachment) -> String?,
     onCreateCollection: (String) -> Unit,
     onDeleteCollection: (NoteCollection) -> Unit,
+    vaultConfigured: Boolean,
+    vaultUnlocked: Boolean,
+    vaultNotes: List<VaultNote>,
+    vaultError: String?,
+    onCreateVault: () -> Unit,
+    onUnlockVault: () -> Unit,
+    onLockVault: () -> Unit,
+    onSaveVaultNote: suspend (VaultNote) -> Unit,
+    onDeleteVaultNote: suspend (VaultNote) -> Unit,
+    onAddVaultAttachment: suspend (VaultNote, Uri) -> VaultNote?,
+    onRemoveVaultAttachment: suspend (VaultNote, String) -> VaultNote?,
 ) {
     var selectedTab by remember { mutableStateOf(MainTab.Home) }
+    var previousTab by remember { mutableStateOf(MainTab.Home) }
+    LaunchedEffect(selectedTab) {
+        if (previousTab == MainTab.Vault && selectedTab != MainTab.Vault) onLockVault()
+        previousTab = selectedTab
+    }
     var editingNote by remember { mutableStateOf<Note?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var noteView by remember { mutableStateOf(NoteView.ACTIVE) }
@@ -90,7 +120,7 @@ fun NotesHomeScreen(
             }
         },
         floatingActionButton = {
-            if (editingNote == null && selectedTab != MainTab.Settings && selectedTab != MainTab.Collections) {
+            if (editingNote == null && selectedTab != MainTab.Settings && selectedTab != MainTab.Collections && selectedTab != MainTab.Vault) {
                 FloatingActionButton(onClick = { editingNote = newNote() }) {
                     Text("+", style = MaterialTheme.typography.headlineMedium)
                 }
@@ -103,29 +133,33 @@ fun NotesHomeScreen(
                 noteId = current.id,
                 noteTitle = current.title,
                 noteBody = current.content,
+                initialDocumentJson = current.richDocumentJson,
                 initialAttachments = current.attachments,
                 collections = collections,
                 selectedCollectionId = current.categoryId,
-                onAutosave = { title, body, collectionId, attachments ->
+                onAutosave = { title, body, richDocumentJson, collectionId, attachments ->
                     onSaveNote(current.copy(
                         title = title.trim(),
                         content = body,
                         categoryId = collectionId,
                         attachments = attachments,
+                        richDocumentJson = richDocumentJson,
                         updatedAt = Instant.now(),
                     ))
                 },
-                onSave = { title, body, collectionId, attachments ->
+                onSave = { title, body, richDocumentJson, collectionId, attachments ->
                     onSaveNote(current.copy(
                         title = title.trim(),
                         content = body,
                         categoryId = collectionId,
                         attachments = attachments,
+                        richDocumentJson = richDocumentJson,
                         updatedAt = Instant.now(),
                     ))
                     editingNote = null
                 },
                 onAddAttachment = { uri -> onAddAttachment(current, uri) },
+                onAttachmentContentUri = onAttachmentContentUri,
                 onRemoveAttachment = { attachment -> onRemoveAttachment(current, attachment) },
                 onLoadImage = onLoadAttachmentImage,
                 onOpenAttachment = onOpenAttachment,
@@ -141,6 +175,20 @@ fun NotesHomeScreen(
                 { editingNote = it }, onSaveNote, onDeleteNote, padding,
             )
             MainTab.Collections -> CollectionsContent(collections, notes, onCreateCollection, onDeleteCollection, padding)
+            MainTab.Vault -> VaultScreen(
+                contentPadding = padding,
+                isConfigured = vaultConfigured,
+                isUnlocked = vaultUnlocked,
+                notes = vaultNotes,
+                errorMessage = vaultError,
+                onCreateVault = onCreateVault,
+                onUnlock = onUnlockVault,
+                onLock = onLockVault,
+                onSaveNote = onSaveVaultNote,
+                onDeleteNote = onDeleteVaultNote,
+                onAddAttachment = onAddVaultAttachment,
+                onRemoveAttachment = onRemoveVaultAttachment,
+            )
             MainTab.Settings -> SettingsScreen(padding)
         }
     }
@@ -157,6 +205,18 @@ private fun HomeContent(
     onCreateNote: () -> Unit,
     padding: PaddingValues,
 ) {
+    val activityEntries = remember(notes) {
+        val today = LocalDate.now()
+        (6 downTo 0).map { offset ->
+            val day = today.minusDays(offset.toLong())
+            AkiChartEntry(
+                label = day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                value = notes.count { note ->
+                    note.updatedAt.atZone(ZoneId.systemDefault()).toLocalDate() == day
+                }.toFloat(),
+            )
+        }
+    }
     Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 22.dp)) {
         Spacer(Modifier.height(24.dp))
         Text("AKI SMART NOTES", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -166,16 +226,28 @@ private fun HomeContent(
         Text("A private space for everything on your mind.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(22.dp))
         OutlinedTextField(searchQuery, onSearchChange, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search your notes") }, leadingIcon = { Text("⌕") })
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AkiStatCard("Notes", totalNotes.toString(), modifier = Modifier.weight(1f))
+            AkiStatCard("Collections", collections.size.toString(), modifier = Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(12.dp))
+        AkiBarChartCard(
+            title = "Writing activity · last 7 days",
+            entries = if (notes.isEmpty()) emptyList() else activityEntries,
+            emptyMessage = "Your writing activity will appear here after you create notes.",
+        )
+        Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Recent notes", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text("$totalNotes saved", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(10.dp))
-        if (notes.isEmpty()) Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Your space starts here", style = MaterialTheme.typography.titleMedium)
-                Text("Capture an idea, make a plan, or write a reflection. Your notes stay on this device.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (notes.isEmpty()) {
+            AkiSectionCard(
+                title = "Your space starts here",
+                subtitle = "Capture an idea, make a plan, or write a reflection. Your notes stay on this device.",
+            ) {
                 Button(onClick = onCreateNote) { Text("Create your first note") }
             }
         } else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
@@ -210,9 +282,19 @@ private fun NotesContent(
         }.filter { it.title.contains(searchQuery, true) || it.content.contains(searchQuery, true) }
             .sortedByDescending { it.updatedAt }
     }
+    val activityEntries = remember(notes) {
+        val today = LocalDate.now()
+        (6 downTo 0).map { offset ->
+            val day = today.minusDays(offset.toLong())
+            AkiChartEntry(
+                label = day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                value = notes.count { it.updatedAt.atZone(ZoneId.systemDefault()).toLocalDate() == day }.toFloat(),
+            )
+        }
+    }
     Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 22.dp)) {
         Spacer(Modifier.height(24.dp))
-        Text("Notes", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+        AkiPageHeader(title = "Notes", subtitle = "Capture, organize and revisit your ideas.")
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NoteView.entries.forEach { view ->
@@ -273,17 +355,15 @@ private fun NotesContent(
         }
     }
     notePendingPermanentDelete?.let { note ->
-        AlertDialog(
-            onDismissRequest = { notePendingPermanentDelete = null },
-            title = { Text("Delete permanently?") },
-            text = { Text("This permanently removes this note from this device. This action cannot be undone.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    onPermanentlyDelete(note)
-                    notePendingPermanentDelete = null
-                }) { Text("Delete permanently") }
+        AkiConfirmDialog(
+            title = "Delete permanently?",
+            message = "This permanently removes this note from this device. This action cannot be undone.",
+            confirmLabel = "Delete permanently",
+            onConfirm = {
+                onPermanentlyDelete(note)
+                notePendingPermanentDelete = null
             },
-            dismissButton = { TextButton(onClick = { notePendingPermanentDelete = null }) { Text("Cancel") } },
+            onDismiss = { notePendingPermanentDelete = null },
         )
     }
 }
@@ -321,11 +401,11 @@ private fun CollectionsContent(
     var showCreateDialog by remember { mutableStateOf(false) }
     var collectionName by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(padding).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Collections", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-            Button(onClick = { collectionName = ""; showCreateDialog = true }) { Text("New") }
-        }
-        Text("Create your own spaces and assign notes while editing.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AkiPageHeader(
+            title = "Collections",
+            subtitle = "Create focused spaces and assign notes while editing.",
+            trailing = { Button(onClick = { collectionName = ""; showCreateDialog = true }) { Text("New") } },
+        )
         if (collections.isEmpty()) {
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Text("No custom collections yet. Create one to organize your notes.", Modifier.padding(18.dp))
