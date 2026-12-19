@@ -16,6 +16,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -43,6 +45,13 @@ internal fun AkiDocumentTaskEditor(
     val editableBlocks = snapshot.document.blocks.filter { it is AkiParagraphBlock || it is AkiTaskBlock }
     if (editableBlocks.isEmpty()) return
 
+    val focusRequesters = remember(editableBlocks.map { it.id }) {
+        editableBlocks.associate { it.id to FocusRequester() }
+    }
+    LaunchedEffect(snapshot.caret.blockId) {
+        focusRequesters[snapshot.caret.blockId]?.requestFocus()
+    }
+
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         editableBlocks.forEach { block ->
             val task = block as? AkiTaskBlock
@@ -66,7 +75,9 @@ internal fun AkiDocumentTaskEditor(
                         field = next
                         onTextChange(task.id, previous, next.text, next.selection.start)
                     },
-                    modifier = Modifier.weight(1f).onKeyEvent { event ->
+                    modifier = Modifier.weight(1f)
+                        .focusRequester(focusRequesters.getValue(block.id))
+                        .onKeyEvent { event ->
                         if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                         when {
                             event.key == Key.Enter && task != null && field.selection.collapsed -> {
